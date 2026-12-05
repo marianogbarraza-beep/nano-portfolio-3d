@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Garcia Barraza — Senior Visual Designer</title>
+<meta name="description" content="Portfolio of Mariano 'Nano' Garcia Barraza, Senior Visual Designer at DEPT®. Campaigns, identities and digital experiences for Google, Netflix and Chevrolet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>addEventListener("error",function(e){var p=document.querySelector(".introLine");if(p&&document.body.classList.contains("loading"))p.textContent="could not load: "+(e.message||(e.target&&(e.target.src||e.target.href))||"unknown error")},true)</script>
+</head>
+<body class="loading">
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- intro -->
+<div id="intro" aria-hidden="true">
+  <p class="inTop"><b>NANO<sup>®</sup></b><span>Portfolio · 2026 · Buenos Aires</span></p>
+  <div>
+    <b class="inNum" id="pct">000</b>
+    <p class="introLine"><span>Loading the work</span><i class="inBar"><i id="bar"></i></i><span id="inItem">&nbsp;</span></p>
+  </div>
+</div>
+
+<header class="hud top">
+  <a class="brand" href="#" data-close>NANO<sup>®</sup></a>
+  <p class="clock"><span>BUENOS AIRES (AR)</span> <b id="clock">--:--</b></p>
+  <nav aria-label="Main">
+    <button data-open="work">Work</button>
+    <button data-open="about">About</button>
+    <button data-open="contact">Contact</button>
+    <button id="theme" class="themeBtn" aria-pressed="false">Dark</button>
+  </nav>
+</header>
+
+<section class="hud statement">
+  <h1><span>Nano Garcia Barraza.<br>Senior Visual Designer<br>making <mark>Google things</mark> at DEPT®.</span></h1>
+  <p class="clients"><span>Worked with</span> <b id="clients"></b></p>
+  <p class="reach"><a class="reachMail" href="mailto:marianogbarraza@gmail.com">marianogbarraza@gmail.com</a><a href="https://www.behance.net/marianogbarraza" target="_blank" rel="noopener">Behance ↗</a><a href="https://www.linkedin.com/in/mariano-leonel-garcia-barraza-686a1299/" target="_blank" rel="noopener">LinkedIn ↗</a><a href="https://www.instagram.com/nano.gbarraza/" target="_blank" rel="noopener">Instagram ↗</a></p>
+</section>
+
+<nav class="hud filters" aria-label="Filter work">
+  <button data-filter="all" class="on">All work</button>
+  <button data-filter="featured">Featured</button>
+  <button data-filter="google26">Google ’26</button>
+  <button data-filter="more">Campaigns</button>
+  <button data-filter="play">Play</button>
+  <button data-filter="photo">Photo</button>
+</nav>
+
+<footer class="hud bottom">
+  <p class="copy">2026 © NANO’S INTERNET</p>
+  <p class="hint" id="hint">scroll or drag to spin · click a piece to open it</p>
+  <div class="modes" role="group" aria-label="Layout">
+    <button data-mode="orbit" class="on">Orbit</button>
+    <button data-mode="wall">Wall</button>
+    <button data-mode="drift">Drift</button>
+  </div>
+</footer>
+
+<div id="tip" aria-hidden="true"><b></b><span></span></div>
+
+<!-- project sheet -->
+<section id="stage" class="stage" aria-hidden="true" aria-label="Project">
+  <div class="stTop">
+    <span>Project <b id="sCount">01 / 16</b></span>
+    <div>
+      <button id="sPrev" aria-label="Previous project">← Prev</button>
+      <button id="sNext" aria-label="Next project">Next →</button>
+      <button data-close aria-label="Close">Close ✕</button>
+    </div>
+  </div>
+  <div class="pile" id="pile"></div>
+  <div class="stInfo">
+    <div class="stHead">
+      <p class="stHint"><b id="sImg">1 / 1</b> throw the top print: click, drag or scroll</p>
+      <h2 id="sTitle"></h2>
+      <p class="meta" id="sMeta"></p>
+    </div>
+    <div class="stSide">
+      <dl class="story" id="sStory"></dl>
+      <a class="cta" id="sLink" target="_blank" rel="noopener">Full project on Behance ↗</a>
+    </div>
+  </div>
+</section>
+
+<!-- work index -->
+<aside id="work" class="panel" aria-hidden="true" aria-label="Work index">
+  <div class="sheetBar"><span>Index</span><button data-close>Close ✕</button></div>
+  <div class="sheetBody"><ol id="index"></ol></div>
+</aside>
+
+<!-- about -->
+<aside id="about" class="panel" aria-hidden="true" aria-label="About">
+  <div class="sheetBar"><span>About</span><button data-close>Close ✕</button></div>
+  <div class="sheetBody">
+    <h2>From curious creator to full-time designer.</h2>
+    <p class="lead">I’m Mariano, everyone calls me Nano. Senior Visual Designer in Buenos Aires, currently at DEPT® working on Google. Before that, Media.Monks and Accenture. I build campaigns, identities and digital product pages, and I shoot photos when nobody is asking for a deliverable.</p>
+    <h3>Experience</h3>
+    <ul class="rows">
+      <li><b>DEPT®</b><span>Senior Visual Designer</span><i>Now</i></li>
+      <li><b>Media.Monks</b><span>Senior Digital Designer · Photo Retoucher</span><i>2021–2025</i></li>
+      <li><b>Accenture</b><span>Senior Designer</span><i>2018–2021</i></li>
+      <li><b>SPG</b><span>Designer</span><i>2017–2018</i></li>
+      <li><b>Fundación Gutenberg</b><span>Designer · Community Manager</span><i>2015–2017</i></li>
+    </ul>
+    <h3>Education</h3>
+    <ul class="rows">
+      <li class="top"><b><mark>UNR</mark></b><span>Bachelor’s degree · Visual Communication Design<small>Universidad Nacional de Rosario</small></span><i>2013–2015</i></li>
+      <li><b>Motivarte</b><span>Photography & Retouching</span><i>2016–2017</i></li>
+      <li><b>Fundación Gutenberg</b><span>Graphic Design</span><i>2011–2013</i></li>
+    </ul>
+    <h3>What I do</h3>
+    <p class="tags"><span>Visual identity</span><span>Campaign design</span><span>Product detail pages</span><span>Presentation design</span><span>Photo retouching</span><span>AI image direction</span><span>Poster design</span><span>Photography</span></p>
+    <p class="small">Spanish (native) · English</p>
+  </div>
+</aside>
+
+<!-- contact -->
+<aside id="contact" class="panel" aria-hidden="true" aria-label="Contact">
+  <div class="sheetBar"><span>Contact</span><button data-close>Close ✕</button></div>
+  <div class="sheetBody">
+    <h2>Open to good projects. Buenos Aires → everywhere.</h2>
+    <a class="mail" href="mailto:marianogbarraza@gmail.com">marianogbarraza@gmail.com</a>
+    <ul class="rows links">
+      <li><a href="https://www.behance.net/marianogbarraza" target="_blank" rel="noopener"><b>Behance</b><span>marianogbarraza</span><i>↗</i></a></li>
+      <li><a href="https://www.linkedin.com/in/mariano-leonel-garcia-barraza-686a1299/" target="_blank" rel="noopener"><b>LinkedIn</b><span>Mariano Garcia Barraza</span><i>↗</i></a></li>
+      <li><a href="https://www.instagram.com/nano.gbarraza/" target="_blank" rel="noopener"><b>Instagram</b><span>@nano.gbarraza</span><i>↗</i></a></li>
+      <li><a href="https://dribbble.com/marianogbarraza" target="_blank" rel="noopener"><b>Dribbble</b><span>marianogbarraza</span><i>↗</i></a></li>
+    </ul>
+  </div>
+</aside>
+
+<noscript><p style="padding:2rem;font-family:monospace">This portfolio needs JavaScript and WebGL. Work lives at behance.net/marianogbarraza</p></noscript>
+
+<script src="data.js"></script>
+<script src="photos.js"></script>
+<script>if(location.protocol==="file:")document.write('<script src="assets.js"><\/script>')</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

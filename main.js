@@ -1,0 +1,722 @@
+/* main.js — escena 3D + interfaz. El contenido (proyectos, textos, links) está en data.js. */
+const THREE = window.THREE;
+
+const P = window.NANO.projects;
+const N = P.length;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PAPER = 0xf1eee6, INK = 0x121216;
+
+/* ---------- renderer / scene ---------- */
+const canvas = $('#gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(PAPER);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(PAPER, 9, 30);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 80);
+const FOV_T = Math.tan(THREE.MathUtils.degToRad(22.5));
+let camZ = 10.5, aspect = 1;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9ae93, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(3, 6, 7); scene.add(sun);
+
+/* ---------- post: mouse trail (drags the image), blur, grain ---------- */
+const post = (() => {
+  const HF = THREE.HalfFloatType;
+  const rt = new THREE.WebGLRenderTarget(2, 2, { type: HF, samples: 4 });
+  const mk = () => new THREE.WebGLRenderTarget(256, 256, { type: HF, depthBuffer: false });
+  let a = mk(), b = mk();
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; sc.add(quad);
+  const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+  const sim = new THREE.ShaderMaterial({
+    depthTest: false, vertexShader: vs,
+    uniforms: { tPrev: { value: null }, uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uVel: { value: new THREE.Vector2() }, uAspect: { value: 1 } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tPrev; uniform vec2 uMouse, uVel; uniform float uAspect;
+      void main(){
+        float px = 1. / 256.;
+        vec2 q = vUv - texture2D(tPrev, vUv).xy * .014;          // the smoke carries itself along
+        vec3 p = texture2D(tPrev, q).xyz * .4 + .15 * (texture2D(tPrev, q + vec2(px, 0.)).xyz + texture2D(tPrev, q - vec2(px, 0.)).xyz + texture2D(tPrev, q + vec2(0., px)).xyz + texture2D(tPrev, q - vec2(0., px)).xyz);
+        vec2 d = vUv - uMouse; d.x *= uAspect;
+        float g = exp(-dot(d, d) / .0065);
+        vec2 v = p.xy * .968 + uVel * g;
+        float l = length(v); if (l > 1.) v /= l;
+        gl_FragColor = vec4(v, min(p.z * .976 + length(uVel) * g * 1.1, 1.1), 1.);   // z = ink left behind
+      }`,
+  });
+  // bloom (dark mode): bright pass at quarter size, then two rounds of separable blur
+  const mkB = () => new THREE.WebGLRenderTarget(2, 2, { type: HF, depthBuffer: false });
+  const b1 = mkB(), b2 = mkB();
+  const bright = new THREE.ShaderMaterial({
+    depthTest: false, vertexShader: vs, uniforms: { t: { value: rt.texture }, uPx: { value: new THREE.Vector2() } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 uPx;
+      void main(){
+        vec3 c = .25 * (texture2D(t, vUv + uPx * vec2(1., 1.)).rgb + texture2D(t, vUv + uPx * vec2(-1., 1.)).rgb + texture2D(t, vUv + uPx * vec2(1., -1.)).rgb + texture2D(t, vUv + uPx * vec2(-1., -1.)).rgb);
+        float l = max(c.r, max(c.g, c.b));
+        gl_FragColor = vec4(c * smoothstep(.42, 1.05, l), 1.);
+      }`,
+  });
+  const blurM = new THREE.ShaderMaterial({
+    depthTest: false, vertexShader: vs, uniforms: { t: { value: null }, uDir: { value: new THREE.Vector2() } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 uDir;
+      void main(){
+        vec3 c = texture2D(t, vUv).rgb * .227;
+        c += (texture2D(t, vUv + uDir).rgb + texture2D(t, vUv - uDir).rgb) * .194;
+        c += (texture2D(t, vUv + uDir * 2.).rgb + texture2D(t, vUv - uDir * 2.).rgb) * .121;
+        c += (texture2D(t, vUv + uDir * 3.).rgb + texture2D(t, vUv - uDir * 3.).rgb) * .054;
+        c += (texture2D(t, vUv + uDir * 4.).rgb + texture2D(t, vUv - uDir * 4.).rgb) * .016;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  });
+  const bpx = new THREE.Vector2(); let rip = null;
+  const fin = new THREE.ShaderMaterial({
+    depthTest: false, vertexShader: vs,
+    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+      void main(){
+        vec2 d = texture2D(tTrail, vUv).xy; float a = length(d);
+        vec2 uv = vUv - d * .05;                                   // the trail drags the picture with it
+        uv += (vec2(vnoise(vUv * 7. + uT * .35), vnoise(vUv * 7. + 9.3 - uT * .35)) - .5) * a * .07;   // …and turns liquid
+        vec2 rv = (vUv - uRip.xy) * vec2(uAsp, 1.); float rd = length(rv), age = clamp((uT - uRip.z) / 1.1, 0., 1.);
+        float front = rd - age * 1.3 + (vnoise(vUv * 9.) - .5) * .06;                                  // click shockwave, noisy rim
+        float wave = sin(front * 46.) * smoothstep(.14, 0., abs(front)) * (1. - age) * (1. - age);
+        uv += (rv / (rd + .0001)) * wave * .014; a += abs(wave) * .5;
+        vec2 c = vUv - .5; float edge = smoothstep(.28, .72, length(c));
+        float rad = edge * 6. + a * 7. + uBlur;                    // soft edges + smear under the cursor
+        vec2 ca = d * .014 + c * edge * .005;                       // colour split
+        float n = hash(vUv * 913. + fract(uT)) * 6.2832;
+        vec3 col = vec3(0.);
+        for (int i = 0; i < 8; i++) {
+          float fi = float(i), ang = n + fi * 2.39996, r = sqrt((fi + .5) / 8.) * rad;
+          vec2 o = vec2(cos(ang), sin(ang)) * r * uPx;
+          col.r += texture2D(tScene, uv + o + ca).r;
+          col.g += texture2D(tScene, uv + o).g;
+          col.b += texture2D(tScene, uv + o - ca).b;
+        }
+        col = col / 8. + texture2D(tBloom, uv).rgb * uBloom * .85;   // glow
+        // visible trail: iridescent smoke that hangs where the cursor went
+        float ink = texture2D(tTrail, vUv).z; ink = ink * ink * (3. - 2. * min(ink, 1.));
+        ink *= .75 + .5 * vnoise(vUv * 5. + uT * .2);
+        vec3 hue = .5 + .5 * cos(6.2832 * (atan(d.y, d.x) / 6.2832 + uT * .06 + vUv.x * .6 + vUv.y * .3 + vec3(0., .33, .67)));
+        vec3 smokeL = mix(col, mix(vec3(1.), hue * hue, .7), clamp(ink * .6, 0., .62));
+        vec3 smokeD = col + hue * hue * ink * .6;
+        col = mix(smokeL, smokeD, uBloom);
+        col *= 1. - uBloom * edge * .5;                               // dark mode vignette
+        col = pow(max(col, 0.), vec3(1. / 2.2));
+        col += (hash(gl_FragCoord.xy + fract(uT * 7.) * 131.) - .5) * (.07 + a * .12 + edge * .05);   // grain
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  });
+  const acc = new THREE.Vector2(), last = new THREE.Vector2(0.5, 0.5);
+  return {
+    ripple(x, y) { if (!reduce) rip = { u: x / innerWidth, v: 1 - y / innerHeight }; },
+    move(x, y) { const u = x / innerWidth, v = 1 - y / innerHeight; acc.x += u - last.x; acc.y += v - last.y; last.set(u, v); sim.uniforms.uMouse.value.set(u, v); },
+    size(w, h, dpr) {
+      rt.setSize(w * dpr, h * dpr); fin.uniforms.uPx.value.set(1 / w, 1 / h); sim.uniforms.uAspect.value = w / h;
+      const bw = Math.max(2, Math.round(w / 4)), bh = Math.max(2, Math.round(h / 4));
+      b1.setSize(bw, bh); b2.setSize(bw, bh); bpx.set(1 / bw, 1 / bh); bright.uniforms.uPx.value.set(0.25 / bw, 0.25 / bh);
+    },
+    render(t, blur, glow) {
+      if (reduce) acc.set(0, 0);
+      acc.x *= aspect; if (acc.length() > 0.12) acc.setLength(0.12);
+      sim.uniforms.uVel.value.set(acc.x * 9, acc.y * 9); acc.set(0, 0);
+      sim.uniforms.tPrev.value = a.texture; quad.material = sim;
+      renderer.setRenderTarget(b); renderer.render(sc, cam);
+      const s = a; a = b; b = s;
+      renderer.setRenderTarget(rt); renderer.render(scene, camera);
+      fin.uniforms.uBloom.value = glow; fin.uniforms.uAsp.value = aspect;
+      if (rip) { fin.uniforms.uRip.value.set(rip.u, rip.v, t); rip = null; }
+      if (glow > 0.01) {
+        quad.material = bright; renderer.setRenderTarget(b1); renderer.render(sc, cam);
+        quad.material = blurM;
+        for (const s of [1.2, 2.6]) {
+          blurM.uniforms.t.value = b1.texture; blurM.uniforms.uDir.value.set(bpx.x * s, 0); renderer.setRenderTarget(b2); renderer.render(sc, cam);
+          blurM.uniforms.t.value = b2.texture; blurM.uniforms.uDir.value.set(0, bpx.y * s); renderer.setRenderTarget(b1); renderer.render(sc, cam);
+        }
+      }
+      fin.uniforms.tTrail.value = a.texture; fin.uniforms.uT.value = t; fin.uniforms.uBlur.value = blur; quad.material = fin;
+      renderer.setRenderTarget(null); renderer.render(sc, cam);
+    },
+  };
+})();
+
+/* ---------- room: graph-paper cylinder ---------- */
+const roomMat = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.16 });
+{
+  const R = 16, H = 5, pts = [];
+  const SEG = 32;
+  for (let i = 0; i < SEG; i++) {
+    const a = (i / SEG) * Math.PI * 2, x = Math.sin(a) * R, z = Math.cos(a) * R;
+    pts.push(x, -H, z, x, H, z);                       // verticals
+    pts.push(0, -H, 0, x, -H, z, 0, H, 0, x, H, z);    // floor / ceiling spokes
+  }
+  const ring = (r, y) => {
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2, b = ((i + 1) / 96) * Math.PI * 2;
+      pts.push(Math.sin(a) * r, y, Math.cos(a) * r, Math.sin(b) * r, y, Math.cos(b) * r);
+    }
+  };
+  for (let y = -H; y <= H; y += 2.5) ring(R, y);
+  for (let r = 4; r < R; r += 4) { ring(r, -H); ring(r, H); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  scene.add(new THREE.LineSegments(g, roomMat));
+}
+
+/* ---------- loading ---------- */
+const manager = new THREE.LoadingManager();
+const loader = new THREE.TextureLoader(manager);
+const B64 = window.NANO_B64 || {};
+const tex = (file, cb) => loader.load(B64[file] || 'img/' + file, t => {
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  cb && cb(t);
+});
+let loaded = 0;
+manager.onProgress = (_, done, total) => { loaded = done / total; };
+manager.onLoad = () => { loaded = 1; };
+manager.onError = () => {};
+
+/* ---------- centre: CD + face ---------- */
+const centre = new THREE.Group();
+scene.add(centre);
+const cdMat = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: { uT: { value: 0 }, uTilt: { value: 0 } },
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `varying vec2 vP; uniform float uT, uTilt;
+    void main(){
+      float r = length(vP), a = atan(vP.y, vP.x);
+      float h = fract(a / 6.2832 * 2. + r * .3 + uT * .04 + uTilt);
+      vec3 rain = .5 + .5 * cos(6.2832 * (h + vec3(0., .33, .67)));
+      float streak = pow(abs(sin(a + uT * .25 + uTilt * 4.)), 5.);
+      vec3 c = mix(vec3(.87, .89, .88), rain, .28 + .55 * streak);
+      c *= .95 + .05 * sin(r * 170.);
+      c = mix(c, vec3(.95, .95, .93), smoothstep(.72, .66, r) * .75);
+      c = mix(c, vec3(.07), smoothstep(.012, .0, abs(r - .7)) * .5);
+      gl_FragColor = vec4(pow(c, vec3(2.2)), 1.);
+    }`,
+});
+const cdTilt = new THREE.Group();
+const cd = new THREE.Mesh(new THREE.RingGeometry(0.3, 2.05, 128, 1), cdMat);
+cdTilt.add(cd); cdTilt.rotation.set(-0.45, 0.4, 0);
+centre.add(cdTilt);
+const face = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide }));
+face.position.z = 0.9; face.renderOrder = 2; face.visible = false;
+centre.add(face);
+tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needsUpdate = true; face.visible = true; });
+
+/* ---------- cards ---------- */
+const AREA = 1.8;
+const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+const BSEG = 20;
+const unit = () => { const g = new THREE.PlaneGeometry(1, 1, BSEG, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.3); return g; };
+/* ---------- 3D gold stars (they scatter when the cursor passes) ---------- */
+const starMat = new THREE.MeshStandardMaterial({ color: 0xffbf1f, metalness: 0.25, roughness: 0.32, emissive: 0xff8a00, emissiveIntensity: 0 });
+const stars = (() => {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.46 : 1, a = (i * Math.PI) / 5 + Math.PI / 2; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.34, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.09, bevelSegments: 4 }); geo.center();
+  const mat = starMat;
+  return Array.from({ length: 11 }, (_, i) => {
+    const m = new THREE.Mesh(geo, mat); scene.add(m);
+    return { m, a: (i / 11) * Math.PI * 2 + rnd(), r: 2.7 + rnd() * 4.6, y: (rnd() - 0.5) * 5.4, s: 0.14 + rnd() * 0.24, sp: 0.4 + rnd() * 0.8, spin: 0, off: new THREE.Vector3(), seed: rnd() * 50 };
+  });
+})();
+const cards = P.map((p, i) => {
+  const g = new THREE.Group();
+  const back = new THREE.Mesh(unit(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide }));
+  const img = new THREE.Mesh(unit(), new THREE.MeshBasicMaterial({ color: 0xdddad2, transparent: true }));
+  img.position.z = 0.012; img.userData.i = i;
+  g.add(back, img); g.scale.setScalar(0.001); scene.add(g);
+  const c = {
+    p, i, g, img, back, w: 1.5, h: 1.5, op: 1, s: 0, k: 2.6 + rnd() * 2.2,
+    seed: rnd() * 100,
+    drift: new THREE.Vector3((rnd() - 0.5) * 13, (rnd() - 0.5) * 6, (rnd() - 0.35) * 8),
+    tilt: new THREE.Vector3((rnd() - 0.5) * 0.7, (rnd() - 0.5) * 1.0, (rnd() - 0.5) * 0.5),
+    rot: new THREE.Vector3(), kc: 0,
+  };
+  const size = () => { img.scale.set(c.w, c.h, 1); back.scale.set(c.w + 0.09, c.h + 0.09, 1); };
+  size(); c.size = size;
+  tex(p.cover, t => {           // never crop: the plane takes the image's own ratio
+    const ar = t.image.width / t.image.height;
+    c.w = Math.sqrt(AREA * ar); c.h = Math.sqrt(AREA / ar); size();
+    img.material.map = t; img.material.color.set(0xffffff); img.material.needsUpdate = true;
+  });
+  return c;
+});
+const hitMeshes = cards.map(c => c.img);
+
+/* ---------- living covers: animated GIFs, and a few cards that flip through their own gallery ---------- */
+async function animateGif(c, file) {
+  if (!('ImageDecoder' in window)) return;                       // older browsers keep the still frame
+  try {
+    const res = await fetch(B64[file] || 'img/' + file);
+    const dec = new ImageDecoder({ data: res.body, type: 'image/gif' });
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount; if (n < 2) return;
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      frames.push({ bmp: await createImageBitmap(image), d: Math.max((image.duration || 100000) / 1e6, 0.12) });
+      image.close();
+    }
+    const cv = document.createElement('canvas'); cv.width = frames[0].bmp.width; cv.height = frames[0].bmp.height;
+    const ctx = cv.getContext('2d'); ctx.drawImage(frames[0].bmp, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    c.img.material.map = t; c.img.material.needsUpdate = true;
+    c.anim = { frames, ctx, tex: t, i: 0, next: 0 };
+  } catch (_) {}
+}
+const LIVE_COVERS = false;   // covers stay still: moving ones were too much to look at
+if (LIVE_COVERS) cards.forEach(c => { if (/\.gif$/i.test(c.p.cover)) animateGif(c, c.p.cover); });
+const SLIDES = LIVE_COVERS ? ['google-skills', 'pixel-watch', 'chevy-ev', 'diskhe', 'fitbit-air'] : [];
+function loadSlides() {
+  if (location.protocol === 'file:' || reduce) return;           // gallery images are not embedded for double-click mode
+  const ld = new THREE.TextureLoader();
+  cards.filter(c => SLIDES.includes(c.p.id)).forEach((c, k) => {
+    c.slides = []; c.si = 0; c.flip = 0; c.flipT = 0; c.swap = false; c.sNext = clock.elapsedTime + 4 + k * 1.7;
+    c.p.images.filter(f => !/^ctx-/.test(f)).slice(0, 4).forEach((f, n) => ld.load('img/' + f, t => {
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      c.slides[n] = { t, ar: t.image.width / t.image.height };
+    }));
+  });
+}
+function tickCovers(c, t) {
+  const a = c.anim;
+  if (a && t > a.next) { a.i = (a.i + 1) % a.frames.length; a.ctx.drawImage(a.frames[a.i].bmp, 0, 0); a.tex.needsUpdate = true; a.next = t + a.frames[a.i].d; }
+  if (!c.slides) return;
+  if (t > c.sNext && S.sel < 0 && S.hover !== c.i && match(c.p)) { c.sNext = t + 6 + (c.seed % 5); c.flipT += Math.PI * 2; c.swap = true; }
+  if (c.swap && c.flipT - c.flip < Math.PI * 1.5) {                // swap while the card shows its back
+    c.swap = false;
+    let n = c.si; for (let k = 0; k < 4; k++) { n = (n + 1) % 4; if (c.slides[n]) break; }
+    const s = c.slides[n]; if (!s) return; c.si = n;
+    c.w = Math.sqrt(AREA * s.ar); c.h = Math.sqrt(AREA / s.ar); c.size();
+    c.img.material.map = s.t; c.img.material.needsUpdate = true;
+  }
+}
+
+/* halftone dissolve: cards break into shrinking print dots that turn ink blue */
+for (const c of cards) {
+  c.uDis = { value: 1 }; c.uSeed = { value: c.seed }; c.uAsp = { value: 1 };
+  for (const m of [c.img.material, c.back.material]) {
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uDis = c.uDis; sh.uniforms.uSeed = c.uSeed; sh.uniforms.uAsp = c.uAsp;
+      sh.vertexShader = 'varying vec2 vDu;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDu = uv;');
+      sh.fragmentShader = `varying vec2 vDu; uniform float uDis, uSeed, uAsp;
+        float dh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float dn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(dh(i), dh(i + vec2(1., 0.)), f.x), mix(dh(i + vec2(0., 1.)), dh(i + vec2(1., 1.)), f.x), f.y); }
+        ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 hq = mat2(.7071, -.7071, .7071, .7071) * (vec2(vDu.x * uAsp, vDu.y) * 26.);
+        vec2 hc = floor(hq);
+        float hThr = (vDu.x * .45 + (1. - vDu.y) * .55) * .62 + dn(hc * .33 + uSeed) * .38;
+        float hK = clamp((uDis * 1.5 - hThr) / .5, 0., 1.);
+        if (hK > 0. && length(fract(hq) - .5) > (1. - hK) * .76) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .03, .66), smoothstep(.15, .85, hK));`);
+    };
+    m.customProgramCacheKey = () => 'dissolve';
+  }
+}
+
+/* ---------- backdrop: slow clouds of colour noise behind the grid ---------- */
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  uniforms: { uT: { value: 0 }, uTh: { value: 0 }, uMouse: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `varying vec3 vD; uniform float uT, uTh; uniform vec2 uMouse;
+    float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y),
+                 mix(mix(h3(i + vec3(0., 0., 1.)), h3(i + vec3(1., 0., 1.)), f.x), mix(h3(i + vec3(0., 1., 1.)), h3(i + vec3(1., 1., 1.)), f.x), f.y), f.z); }
+    float fbm(vec3 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * n3(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+    void main(){
+      vec3 p = vD * 2.2 + vec3(uMouse * .25, 0.);
+      vec3 w = vec3(fbm(p + uT * .05), fbm(p + 4.2 - uT * .04), fbm(p + 9.7 + uT * .03));       // domain warp
+      float n = fbm(p + w * 1.6 + uT * .02), m = fbm(p * 1.7 - w + 3.3);
+      vec3 paper = vec3(.945, .933, .902), dark = vec3(.031, .031, .055);
+      vec3 lA = vec3(.04, .49, .49), lB = vec3(1., .9, 0.), lC = vec3(.05, .18, .84);
+      vec3 dA = vec3(.1, .2, 1.), dB = vec3(.75, .1, .95), dC = vec3(0., .85, .75);
+      float k1 = smoothstep(.42, .78, n), k2 = smoothstep(.5, .85, m), k3 = smoothstep(.55, .9, w.x);
+      vec3 light = paper; light = mix(light, lA, k1 * .16); light = mix(light, lB, k2 * .22); light = mix(light, lC, k3 * .1);
+      vec3 night = dark + dA * k1 * .38 + dB * k2 * .26 + dC * k3 * .16;
+      vec3 col = mix(light, night, uTh);
+      float g = h3(vec3(gl_FragCoord.xy, floor(uT * 14.))) - .5;                                   // film grain
+      float fib = n3(vec3(gl_FragCoord.xy * vec2(.9, .12), 3.)) - .5;                              // paper fibre
+      float spk = step(.988, h3(vec3(floor(gl_FragCoord.xy / 2.), 5.)));                           // speckles
+      col += g * mix(.11, .075, uTh) + fib * mix(.05, .025, uTh);
+      col = mix(col, mix(col * .72, col + .16, uTh), spk);
+      gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
+    }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(45, 32, 20), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+
+/* ---------- state ---------- */
+const S = { mode: 'orbit', filter: 'all', sel: -1, hover: -1, scroll: 0, vel: 0, mx: 0, my: 0, px: 0, py: 0, intro: reduce ? 1 : 0, started: false, shift: 0, shiftT: 0, blur: 18, hu: 0.5, hv: 0.5, theme: 0, th: 0, spinT: 0, spin: 0, boost: 0 };
+const cPaper = new THREE.Color(PAPER), cDark = new THREE.Color(0x08080e), cBg = new THREE.Color(PAPER), cInk = new THREE.Color(INK), cNeon = new THREE.Color(0x5b6dff);
+const match = p => S.filter === 'all' || (S.filter === 'featured' ? !!p.featured : p.group === S.filter);
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+const mod = (v, m) => ((v % m) + m) % m;
+const tp = new THREE.Vector3(), tr = new THREE.Vector3();
+
+function target(c, t) {
+  const i = c.i; let sc = 1;
+  if (S.sel === i) {
+    tp.set(0, 0.4, camZ - 3.2);      // flies at the camera; the pile of prints takes over from there
+    tr.set(0, 0, 0);
+    return 1.2;
+  }
+  if (S.mode === 'orbit') {
+    const ring = i % 2, n = Math.ceil(N / 2);
+    const a = (Math.floor(i / 2) / n) * Math.PI * 2 + ring * (Math.PI / n) + S.scroll;
+    const R = (aspect < 1 ? 3.1 : 5) + ring * 0.4;
+    tp.set(Math.sin(a) * R, (ring ? -1.5 : 1.5) + Math.sin(t * 0.6 + c.seed) * 0.12, Math.cos(a) * R);
+    tr.set(0, wrapPi(a) * 0.45, Math.sin(t * 0.4 + c.seed) * 0.02);
+    if (aspect < 1) sc = 0.8;
+  } else if (S.mode === 'wall') {
+    const cols = aspect > 1.45 ? 4 : aspect > 0.95 ? 3 : 2, rows = Math.ceil(N / cols);
+    const gx = 2.55, gy = 2.15, Hh = Math.max(rows * gy, 8.6);
+    const x = ((i % cols) - (cols - 1) / 2) * gx;
+    const y = mod(-(Math.floor(i / cols)) * gy + S.scroll * 1.6 + Hh / 2, Hh) - Hh / 2;
+    tp.set(x, y, 3.3 - x * x * 0.07);
+    tr.set(-y * 0.03, -x * 0.09, 0);
+    sc = cols === 2 ? 0.72 : 0.9;
+  } else {
+    const a = S.scroll * 0.5, d = c.drift, cs = Math.cos(a), sn = Math.sin(a);
+    tp.set(d.x * cs + d.z * sn + Math.sin(t * 0.31 + c.seed) * 0.5, d.y + Math.cos(t * 0.27 + c.seed * 2) * 0.55, -d.x * sn + d.z * cs);
+    tr.set(c.tilt.x + Math.sin(t * 0.23 + c.seed) * 0.25, c.tilt.y + t * 0.05 * (c.tilt.z > 0 ? 1 : -1) + Math.cos(t * 0.19 + c.seed) * 0.3, c.tilt.z);
+    if (aspect < 1) { tp.x *= 0.45; sc = 0.75; }
+  }
+  tp.x += S.shift;               // a left panel is open: the whole orbit slides right with the disc
+  if (S.hover === i) { sc *= 1.1; tr.y += (S.hu - 0.5) * 0.7; tr.x += (S.hv - 0.5) * 0.5; }   // leans toward the cursor
+  return sc;
+}
+
+/* ---------- frame ---------- */
+const clock = new THREE.Clock();
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const ease = x => 1 - Math.pow(1 - x, 4);
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (S.started && S.intro < 1) S.intro = Math.min(1, S.intro + dt / 2.6);
+  const e = ease(S.intro);
+
+  S.vel *= Math.pow(0.03, dt);
+  S.scroll += S.vel * dt;
+  if (!reduce && S.sel < 0 && S.hover < 0 && S.mode !== 'wall' && !dragging) S.scroll += dt * 0.07;
+
+  S.px += (S.mx - S.px) * (1 - Math.exp(-4 * dt));
+  S.py += (S.my - S.py) * (1 - Math.exp(-4 * dt));
+  S.shift += (S.shiftT - S.shift) * (1 - Math.exp(-4 * dt));
+  camera.position.set(S.px * 0.9, -S.py * 0.55, camZ + (1 - e) * 22);
+  camera.lookAt(0, 0, 0);
+
+  // centre piece
+  const wall = S.mode === 'wall';
+  const k = 1 - Math.exp(-3 * dt);
+  centre.position.z += ((wall ? -5 : 0) - centre.position.z) * k;
+  centre.position.x += ((S.sel >= 0 ? 0 : S.shift) - centre.position.x) * k;
+  const cs = (aspect < 1 ? 0.72 : 1) * (0.3 + 0.7 * e);
+  centre.scale.setScalar(cs);
+  cd.rotation.z = -t * 0.5 - S.scroll * 1.2;
+  cdTilt.rotation.x = -0.45 + S.py * 0.25; cdTilt.rotation.y = 0.4 + S.px * 0.35;
+  cdMat.uniforms.uT.value = t; cdMat.uniforms.uTilt.value = S.px * 0.25 + S.scroll * 0.1;
+  S.spin += (S.spinT - S.spin) * (1 - Math.exp(-5 * dt)); S.boost *= Math.pow(0.12, dt);
+  cd.rotation.z -= S.spin * 3;
+  face.rotation.set(S.py * 0.3, S.px * 0.45 + S.spin, Math.sin(t * 0.8) * 0.04);
+  face.position.y = Math.sin(t * 1.1) * 0.08 + S.boost * 0.5;
+  face.scale.setScalar((S.hover === -2 ? 1.08 : 1) + S.boost * 0.35);
+
+  // cards
+  for (const c of cards) {
+    const born = THREE.MathUtils.clamp(S.intro * 2.2 - c.i * (1.1 / N), 0, 1);
+    const sc = target(c, t) * ease(born);
+    const kk = 1 - Math.exp(-c.k * dt);
+    c.g.position.lerp(tp, kk);
+    c.rot.lerp(tr, kk);
+    tickCovers(c, t);
+    if (c.slides) c.flip += (c.flipT - c.flip) * (1 - Math.exp(-4.5 * dt));
+    c.g.rotation.set(c.rot.x, c.rot.y + (c.flip || 0), c.rot.z);
+    c.s += (sc - c.s) * kk;
+    c.g.scale.setScalar(Math.max(c.s, 0.001));
+    const on = match(c.p);
+    const op = S.sel >= 0 ? (S.sel === c.i ? 1 : 0.5) : on ? (S.hover >= 0 && S.hover !== c.i ? 0.55 : 1) : 1;
+    c.op += (op - c.op) * (1 - Math.exp(-6 * dt));
+    const disT = Math.max(1 - born, S.sel === c.i ? 1 : 0, on || S.sel >= 0 ? 0 : 1);
+    c.uAsp.value = (c.w / c.h) || 1;
+    c.uDis.value += (disT - c.uDis.value) * (1 - Math.exp(-(disT > c.uDis.value ? 3.2 : 2.2) * dt));
+    c.img.material.opacity = c.back.material.opacity = c.op;
+    c.img.material.depthWrite = c.back.material.depthWrite = c.op > 0.6;
+    c.g.renderOrder = S.sel === c.i ? 5 : 0;
+    // bend: cards are curved sheets and flex harder the faster the room spins
+    const kT = S.sel === c.i ? 0.02 : (S.mode === 'wall' ? 0.07 : 0.2) + Math.min(Math.abs(S.vel), 4) * 0.1;
+    c.kc += (kT - c.kc) * kk;
+    for (const [m, w] of [[c.img, c.w], [c.back, c.w + 0.09]]) {
+      const pa = m.geometry.attributes.position;
+      for (let j = 0; j < pa.count; j++) { const x = pa.getX(j) * w; pa.setZ(j, -c.kc * x * x); }
+      pa.needsUpdate = true;
+    }
+  }
+
+  // stars
+  for (const st of stars) {
+    const a = st.a + S.scroll * 0.6 + t * 0.04 * st.sp;
+    tp.set(Math.sin(a) * st.r + S.shift, st.y + Math.sin(t * 0.5 + st.seed) * 0.3, Math.cos(a) * st.r);
+    tr.copy(tp).project(camera);
+    const dx = tr.x - S.mx, dy = tr.y + S.my, d = Math.hypot(dx * aspect, dy);
+    if (d < 0.32 && tr.z < 1) { const f = (0.32 - d) / 0.32; st.spin += f * 30 * dt; st.off.x += (dx / (d + 0.001)) * f * 9 * dt; st.off.y += (dy / (d + 0.001)) * f * 9 * dt; }
+    st.off.multiplyScalar(Math.pow(0.25, dt)); st.spin *= Math.pow(0.2, dt);
+    st.m.position.copy(tp).add(st.off);
+    st.m.rotation.y += (st.sp * 0.6 + st.spin) * dt; st.m.rotation.x = Math.sin(t * 0.4 + st.seed) * 0.5; st.m.rotation.z += st.spin * 0.4 * dt;
+    st.m.scale.setScalar(st.s * ease(THREE.MathUtils.clamp(S.intro * 1.6 - 0.4, 0, 1)) + 0.0001);
+  }
+
+  // theme: light ↔ dark
+  S.th += (S.theme - S.th) * (1 - Math.exp(-4 * dt));
+  cBg.copy(cPaper).lerp(cDark, S.th);
+  renderer.setClearColor(cBg); scene.fog.color.copy(cBg);
+  roomMat.color.copy(cInk).lerp(cNeon, S.th); roomMat.opacity = 0.16 + S.th * 0.5;
+  starMat.emissiveIntensity = S.th * 0.7;
+
+  S.blur += (((openPanel ? 5 : S.sel >= 0 ? 9 : 0) + (1 - e) * 18) - S.blur) * (1 - Math.exp(-5 * dt));
+  skyMat.uniforms.uT.value = t; skyMat.uniforms.uTh.value = S.th; skyMat.uniforms.uMouse.value.set(S.px, -S.py);
+  sky.position.copy(camera.position);
+  post.render(t, S.blur, S.th);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- resize ---------- */
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  aspect = w / h;
+  renderer.setSize(w, h, false);
+  camera.aspect = aspect;
+  camZ = aspect < 1 ? 13.5 : 10.5;
+  camera.updateProjectionMatrix();
+  post.size(w, h, renderer.getPixelRatio());
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- pointer ---------- */
+const tip = $('#tip');
+let dragging = false, down = null, moved = 0;
+function pick(x, y) {
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(hitMeshes, false).find(h => match(P[h.object.userData.i]));
+  if (hit && hit.uv) { S.hu = hit.uv.x; S.hv = hit.uv.y; }
+  if (hit) return hit.object.userData.i;
+  const f = face.visible && ray.intersectObject(face, false)[0];
+  return f && f.uv && Math.hypot(f.uv.x - 0.5, f.uv.y - 0.5) < 0.42 ? -2 : -1;      // -2 = Nano himself
+}
+const SAY = ['hola!', 'ouch.', 'che, pará', 'hire me :)', 'otra vez?', 'designed, not generated', 'mate?', 'ok ok ok'];
+let sayN = 0, sayT = 0;
+function pokeFace(x, y) {
+  S.spinT += Math.PI * 2; S.boost = 1; S.vel += 2.5;
+  for (const st of stars) { st.spin += 14 + rnd() * 10; const a = rnd() * 6.283; st.off.x += Math.cos(a) * 2.2; st.off.y += Math.sin(a) * 2.2; }
+  $('b', tip).textContent = SAY[sayN++ % SAY.length]; $('span', tip).textContent = 'nano says';
+  tip.classList.add('on'); tip.style.transform = `translate(${x + 16}px,${y + 18}px)`;
+  clearTimeout(sayT); sayT = setTimeout(() => { if (S.hover < 0) tip.classList.remove('on'); }, 1500);
+}
+addEventListener('pointermove', e => {
+  S.mx = (e.clientX / innerWidth) * 2 - 1; S.my = (e.clientY / innerHeight) * 2 - 1;
+  post.move(e.clientX, e.clientY);
+});
+addEventListener('pointerdown', e => post.ripple(e.clientX, e.clientY));
+function setHover(i, x, y) {
+  if (i !== S.hover) {
+    S.hover = i;
+    canvas.classList.toggle('hot', i >= 0 || i === -2);
+    tip.classList.toggle('on', i >= 0 || i === -2);
+    if (i === -2) { $('b', tip).textContent = 'that’s me'; $('span', tip).textContent = 'click, I dare you'; }
+    if (i >= 0) { $('b', tip).textContent = P[i].name; $('span', tip).textContent = `${P[i].client} · ${P[i].year} — open`; }
+  }
+  if (i >= 0 || i === -2) tip.style.transform = `translate(${Math.min(x + 16, innerWidth - tip.offsetWidth - 8)}px,${y + 18}px)`;
+}
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; moved = 0; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  S.mx = (e.clientX / innerWidth) * 2 - 1; S.my = (e.clientY / innerHeight) * 2 - 1;
+  if (down) {
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 6 && S.sel < 0) {
+      dragging = true; canvas.classList.add('drag'); setHover(-1);
+      const d = S.mode === 'wall' ? -dy * 0.004 : dx * 0.006;
+      S.scroll += d; S.vel = d * 40; hideHint();
+    }
+    down = { x: e.clientX, y: e.clientY };
+  } else if (e.pointerType !== 'touch') setHover(S.sel < 0 ? pick(e.clientX, e.clientY) : -1, e.clientX, e.clientY);
+});
+canvas.addEventListener('pointerup', e => {
+  if (!dragging && moved <= 6) {
+    const i = pick(e.clientX, e.clientY);
+    if (i >= 0 && i !== S.sel) openProject(i); else if (S.sel >= 0 || openPanel) closeAll(); else if (i === -2) pokeFace(e.clientX, e.clientY);
+  }
+  down = null; dragging = false; canvas.classList.remove('drag');
+});
+canvas.addEventListener('pointerleave', () => setHover(-1));
+addEventListener('wheel', e => {
+  if (e.target.closest('.panel') || S.sel >= 0) return;
+  S.vel += THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.012; hideHint();
+}, { passive: true });
+const hint = $('#hint');
+function hideHint() { hint.classList.add('gone'); }
+
+/* ---------- sheets ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const sheet = $('#stage'), pileEl = $('#pile');
+let openPanel = null;
+
+/* project stage: the gallery is a pile of prints you flip through by throwing the top one away */
+const pile = { els: [], order: [], busy: false, t: 0 };
+const pr = (n, s) => { const x = Math.sin(n * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Behance keeps several sizes of each photo; if the big one is missing, step down. If none loads, drop the print.
+window.imgFallback = el => {
+  const s = el.src;
+  if (s.includes('/1400_webp/')) el.src = s.replace('/1400_webp/', '/max_1200_webp/');
+  else if (s.includes('/max_1200_webp/')) el.src = s.replace('/max_1200_webp/', '/disp/');
+  else {
+    const fig = el.closest('.pc'), id = pile.els.indexOf(fig);
+    if (fig && id >= 0 && pile.order.length > 1) { fig.style.display = 'none'; pile.order = pile.order.filter(x => x !== id); layPile(); }
+  }
+};
+function layPile() {
+  const n = pile.order.length;
+  pile.order.forEach((id, k) => {
+    const el = pile.els[id], f = k === 0;
+    const r = f ? (pr(id, 1) - 0.5) * 3 : (pr(id, 2) - 0.5) * 20, x = f ? 0 : (pr(id, 3) - 0.5) * 16, y = f ? 0 : (pr(id, 4) - 0.5) * 9;
+    el.style.transition = ''; el.style.zIndex = n - k;
+    el.style.opacity = k > 4 ? 0 : 1;
+    el.style.transform = `translate(-50%,-50%) translate3d(${x}vw,${y}vh,${-k * 70}px) rotate(${r}deg) scale(${f ? 1 : 0.94})`;
+    el.classList.toggle('front', f);
+  });
+  $('#sImg').textContent = `${pile.order[0] + 1} / ${n}`;
+}
+function throwTop(dir = 1) {
+  if (pile.busy || S.sel < 0) return;
+  const n = pile.order.length, el = pile.els[pile.order[0]];
+  pile.busy = true;
+  el.style.transform = `translate(-50%,-50%) translate3d(${dir * 70}vw,${-12 + pr(pile.t++, 5) * 24}vh,120px) rotate(${dir * (25 + pr(pile.t, 6) * 30)}deg)`;
+  if (n < 2) { setTimeout(() => { layPile(); pile.busy = false; }, 260); return; }
+  setTimeout(() => { pile.order.push(pile.order.shift()); layPile(); pile.busy = false; }, 330);
+}
+{
+  let d = null;
+  pileEl.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.pc.front'); if (!el || pile.busy) return;
+    d = { el, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; el.setPointerCapture(e.pointerId); el.style.transition = 'none';
+  });
+  pileEl.addEventListener('pointermove', e => {
+    if (!d) return; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y;
+    d.el.style.transform = `translate(-50%,-50%) translate3d(${d.dx}px,${d.dy}px,60px) rotate(${d.dx * 0.04}deg)`;
+  });
+  const up = () => { if (!d) return; const { dx, dy } = d; d.el.style.transition = ''; d = null; if (Math.abs(dx) > 70 || Math.hypot(dx, dy) < 6) throwTop(dx < -70 ? -1 : 1); else layPile(); };
+  pileEl.addEventListener('pointerup', up); pileEl.addEventListener('pointercancel', up);
+  let wl = 0;
+  sheet.addEventListener('wheel', e => { const now = performance.now(); if (now - wl > 420 && Math.abs(e.deltaY) > 8) { wl = now; throwTop(e.deltaY > 0 ? 1 : -1); } }, { passive: true });
+  sheet.addEventListener('click', e => { if (e.target === sheet || e.target === pileEl) closeAll(); });
+}
+function setOpen(el, on) { el.classList.toggle('open', on); el.setAttribute('aria-hidden', String(!on)); }
+function sync() {
+  document.body.classList.toggle('sheet-open', S.sel >= 0 || !!openPanel);
+  document.body.classList.toggle('proj', S.sel >= 0);
+  S.shiftT = openPanel && innerWidth > 900 ? 2.2 : 0;
+}
+function openProject(i) {
+  if (openPanel) { setOpen(openPanel, false); openPanel = null; }
+  S.sel = i; setHover(-1);
+  const p = P[i];
+  $('#sCount').textContent = `${String(i + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}`;
+  $('#sTitle').textContent = p.name;
+  $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
+  $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
+  const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
+  pileEl.innerHTML = p.images.map((f, n) => `<figure class="pc"><img src="${/^https?:/.test(f) ? esc(f) : 'img/' + esc(f)}" alt="${esc(p.name)}, image ${n + 1}" draggable="false" onerror="imgFallback(this)"></figure>`).join('');
+  pile.els = $$('.pc', pileEl); pile.order = pile.els.map((_, n) => n); pile.busy = false;
+  pile.els.forEach((el, n) => {              // dealt in from below, one after another
+    el.style.transition = 'none'; el.style.opacity = 0;
+    el.style.transform = `translate(-50%,-50%) translate3d(${(pr(n, 7) - 0.5) * 60}vw,70vh,-300px) rotate(${(pr(n, 8) - 0.5) * 90}deg)`;
+  });
+  void pileEl.offsetWidth;
+  pile.els.forEach((el, n) => { el.style.transitionDelay = `${0.12 + (pile.els.length - 1 - n) * 0.07}s`; });
+  layPile();
+  setTimeout(() => pile.els.forEach(el => { el.style.transitionDelay = ''; }), 900);
+  sheet.classList.remove('open'); void sheet.offsetWidth;   // replay the entrance when stepping between projects
+  setOpen(sheet, true); sync();
+}
+function closeAll() {
+  S.sel = -1; setOpen(sheet, false);
+  if (openPanel) { setOpen(openPanel, false); openPanel = null; }
+  sync();
+}
+function togglePanel(id) {
+  const el = document.getElementById(id), was = openPanel === el;
+  closeAll();
+  if (!was) { openPanel = el; setOpen(el, true); sync(); }
+}
+const step = d => { let i = S.sel; do { i = mod(i + d, N); } while (!match(P[i])); openProject(i); };
+$('#sPrev').onclick = () => step(-1);
+$('#sNext').onclick = () => step(1);
+$$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); closeAll(); }));
+$$('[data-open]').forEach(b => b.addEventListener('click', () => togglePanel(b.dataset.open)));
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeAll();
+  if (S.sel >= 0 && (e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); throwTop(1); }
+  if (S.sel >= 0 && e.key === 'ArrowUp') throwTop(-1);
+  if (S.sel >= 0 && e.key === 'ArrowRight') step(1);
+  if (S.sel >= 0 && e.key === 'ArrowLeft') step(-1);
+});
+
+$('#index').innerHTML = P.map((p, i) => `<li><button data-i="${i}"><span>${String(i + 1).padStart(2, '0')}</span><b>${esc(p.name)}</b><i>${esc(p.client)} · ${esc(p.year)}</i></button></li>`).join('');
+$('#index').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.filter = 'all'; markFilter(); openProject(+b.dataset.i); } });
+
+/* ---------- filters / modes ---------- */
+const markFilter = () => $$('[data-filter]').forEach(b => b.classList.toggle('on', b.dataset.filter === S.filter));
+$$('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; markFilter(); }));
+$$('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  S.mode = b.dataset.mode; S.vel = 0; document.body.dataset.mode = S.mode;
+  $$('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+  hint.textContent = S.mode === 'wall' ? 'scroll or drag to browse · click a piece to open it' : 'scroll or drag to spin · click a piece to open it';
+}));
+
+/* ---------- theme ---------- */
+const themeBtn = $('#theme');
+function setTheme(dark, save) {
+  S.theme = dark ? 1 : 0;
+  document.body.classList.toggle('dark', dark);
+  themeBtn.textContent = dark ? 'Light' : 'Dark'; themeBtn.setAttribute('aria-pressed', String(dark));
+  if (save) try { localStorage.setItem('nano.theme', dark ? 'dark' : 'light'); } catch (_) {}
+}
+themeBtn.addEventListener('click', () => setTheme(!S.theme, true));
+try { if (localStorage.getItem('nano.theme') === 'dark') { setTheme(true); S.th = 1; } } catch (_) {}
+
+/* ---------- clock / clients ---------- */
+const clk = $('#clock');
+const tick = () => { clk.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()); };
+tick(); setInterval(tick, 20000);
+const sets = ['Google · Netflix · Chevrolet', 'DEPT® · Media.Monks · Accenture', 'Netflix Colombia · Trubit · Altra'];
+const cl = $('#clients'); let ci = 0; cl.textContent = sets[0];
+setInterval(() => { cl.classList.add('out'); setTimeout(() => { cl.textContent = sets[++ci % sets.length]; cl.classList.remove('out'); }, 380); }, 3200);
+
+/* ---------- intro ---------- */
+const pct = $('#pct'), intro = $('#intro'), t0 = performance.now();
+let shown = 0;
+(function load() {
+  const cap = Math.min(1, (performance.now() - t0) / 1500);       // never faster than the disc spin-up
+  shown += (Math.min(loaded, cap) - shown) * 0.2;
+  pct.textContent = String(Math.round(shown * 100)).padStart(3, '0');
+  $('#bar').style.transform = 'scaleX(' + shown + ')'; $('#inItem').textContent = P[Math.min(N - 1, Math.floor(shown * N))].name;
+  if (shown > 0.995 || performance.now() - t0 > 12000) {
+    pct.textContent = '100';
+    intro.classList.add('done'); S.started = true; loadSlides();
+    setTimeout(() => document.body.classList.remove('loading'), reduce ? 0 : 1300);
+    setTimeout(hideHint, 9000);
+  } else requestAnimationFrame(load);
+})();
+requestAnimationFrame(frame);
