@@ -557,7 +557,41 @@ function target(c, t) {
 }
 
 /* ---------- frame ---------- */
-const clock = new THREE.Clock();
+const clock = new THREE.Clock(), bubble = $('.bubble');
+// what I say: design, this portfolio, and The Office. It changes every now and then, never in order.
+const LINES = [
+  ['Bears.', 'Beets.', 'Brand guidelines.'],
+  ["That's what", 'the client said.'],
+  ['Make the logo bigger?', 'No, God,', 'please no!'],
+  ['I declare...', 'final_v7!'],
+  ['Identity theft', 'is not a joke.', 'Neither is kerning.'],
+  ["I'm not superstitious,", "but I'm a little", 'grid-stitious.'],
+  ['Why are you', 'the way that', 'you align?'],
+  ['You miss 100%', 'of the pixels', "you don't push."],
+  ['Sometimes I start', "a layout and don't know", "where it's going."],
+  ['Feared or loved?', 'Easy. Both.', 'Like Helvetica.'],
+  ['False.', "That's not", 'the final file.'],
+  ['Dunder Mifflin,', 'this is Nano.'],
+  ['I am ready', 'to face any brief', 'ever.'],
+  ['Scroll down.', "It's a", 'portfolio.'],
+  ['Did I stutter?', 'No Comic Sans.'],
+];
+let bubOff = 0, lineI = 0;
+function sayLine(i) {
+  lineI = i;
+  bubble.querySelectorAll('.blob').forEach(n => n.remove());
+  bubble.insertAdjacentHTML('beforeend', LINES[i].map(l => `<span class="blob">${blobHTML(l)}</span>`).join(''));
+}
+(function nextLine() {
+  setTimeout(() => {
+    if (document.hidden) return nextLine();
+    bubOff = 1;                                   // shut up for a beat, swap, speak again
+    setTimeout(() => {
+      let i; do i = Math.floor(Math.random() * LINES.length); while (i === lineI);
+      sayLine(i); bubOff = 0; nextLine();
+    }, 380);
+  }, 4500 + Math.random() * 7000);
+})();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const ease = x => 1 - Math.pow(1 - x, 4);
 
@@ -664,6 +698,13 @@ function frame() {
     headP.set(-0.01, 0.805, 0.16).applyMatrix4(me.matrixWorld);
     headQ.copy(camera.position).sub(headP).normalize();
     const ry = me.rotation.y, facing = Math.sin(ry) * headQ.x + Math.cos(ry) * headQ.z;      // 1 = looking at you, -1 = back turned
+    // the speech bubble hangs off my mouth: it follows as I turn, swaps sides with my profile and goes quiet when my back is to you
+    tp.set(-0.01, 0.775, 0.2).applyMatrix4(me.matrixWorld).project(camera);
+    tr.set(-0.01, 0.8, 0).applyMatrix4(me.matrixWorld).project(camera);
+    const bx = (tp.x * 0.5 + 0.5) * innerWidth, by = (-tp.y * 0.5 + 0.5) * innerHeight, bLeft = tp.x < tr.x - 0.002;
+    if (bubble.dataset.side !== (bLeft ? 'l' : 'r')) bubble.dataset.side = bLeft ? 'l' : 'r';
+    bubble.style.transform = `translate(${(bx + (bLeft ? -8 : 8)).toFixed(1)}px,${(by - 4).toFixed(1)}px) translate(${bLeft ? '-100%' : '0'},-100%)`;
+    bubble.style.opacity = (THREE.MathUtils.smoothstep(facing, 0.05, 0.45) * (S.meIn > 0.9 && !bubOff ? 1 : 0)).toFixed(2);
     mask.position.copy(headP).addScaledVector(headQ, 0.32);
     mask.quaternion.copy(camera.quaternion);
     const ks = me.scale.y / ME_SCALE;
@@ -786,20 +827,39 @@ window.imgReady = el => {
   const fig = el.closest('.pc'); if (fig && el.naturalWidth) fig.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); };
 const countPrints = () => { $('#sImg').textContent = `${wall.figs.length} ${wall.figs.length === 1 ? 'piece' : 'pieces'}`; };
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { root: scrollEl, rootMargin: '0px 0px -8% 0px' });
+// the gaps beside a lone print get a line about the project, set like the titles
+function sayings(p) {
+  const first = t => t ? t.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, '') : '';
+  const role = (p.role || '').split(' · '), out = [];
+  if (p.why) out.push(['why it works', first(p.why), null]);
+  if (p.group === 'photo') out.push(['a', 'Photo series', p.year], ['shot by', 'Nano', role[1] || null]);
+  else out.push(['made for', p.client, p.year]);
+  if (role[0]) out.push(['my part', role[0], p.group === 'photo' ? null : role[1] || null]);
+  out.push(['this is', p.name, p.year]);
+  return out;
+}
 function buildWall(p) {
-  let html = '', n = 0, r = 0;
+  let html = '', n = 0, r = 0, si = 0;
+  const says = sayings(p), bands = [p.name, p.client + ' ' + p.year, (p.role || p.name).split(' · ')[0]];   // giant words that slide past behind the prints as you scroll
   while (n < p.images.length) {
     const k = Math.min(ROWS[r % ROWS.length], p.images.length - n);
-    html += `<div class="row n${k} a${r % 3}">`;
+    let figs = '';
     for (let j = 0; j < k; j++, n++) {
       const f = p.images[n];
-      html += `<figure class="pc" style="--tilt:${((pr(n, 2) - 0.5) * 5).toFixed(2)}deg;--d:${(j * 0.09).toFixed(2)}s"><img src="${/^https?:/.test(f) ? esc(f) : 'img/' + esc(f)}" alt="${esc(p.name)}, image ${n + 1}" draggable="false" loading="${n < 3 ? 'eager' : 'lazy'}" onload="imgReady(this)" onerror="imgFallback(this)"><figcaption>${String(n + 1).padStart(2, '0')}</figcaption></figure>`;
+      figs += `<figure class="pc" style="--tilt:${((pr(n, 2) - 0.5) * 5).toFixed(2)}deg;--d:${(j * 0.09).toFixed(2)}s"><img src="${/^https?:/.test(f) ? esc(f) : 'img/' + esc(f)}" alt="${esc(p.name)}, image ${n + 1}" draggable="false" loading="${n < 3 ? 'eager' : 'lazy'}" onload="imgReady(this)" onerror="imgFallback(this)"><figcaption>${String(n + 1).padStart(2, '0')}</figcaption></figure>`;
     }
-    html += '</div>'; r++;
+    if (k === 1 && r % 3 !== 2) {
+      const sy = says[si % says.length], say = `<aside class="say c${si % 3}" aria-hidden="true"><div><i>${esc(sy[0])}</i><b data-say="${esc(sy[1])}"></b>${sy[2] ? `<em>${esc(sy[2])}</em>` : ''}</div></aside>`;
+      si++; figs = r % 3 === 0 ? figs + say : say + figs;
+    }
+    html += `<div class="row n${k} a${r % 3}">${figs}</div>`; r++;
+    if (r % 2 === 1 && n < p.images.length) { const w = bands[(r >> 1) % bands.length]; html += `<div class="band" data-dir="${(r >> 1) % 2 ? 1 : -1}" aria-hidden="true"><p class="blob">${(blobHTML(w) + iconOf(p)).repeat(4)}</p></div>`; }
   }
   pileEl.innerHTML = html;
+  $$('[data-say]', pileEl).forEach(b => blobText(b, b.dataset.say, iconOf(p)));
+  $$('.say', pileEl).forEach(a => seen.observe(a));
   wall.figs = $$('.pc', pileEl); wall.figs.forEach(f => { seen.observe(f); const im = f.querySelector('img'); if (im.complete) imgReady(im); });
-  countPrints();
+  countPrints(); moveBands();
 }
 function zoomTo(k) {
   if (k < 0) { wall.z = -1; zoomEl.classList.remove('open'); return; }
@@ -813,7 +873,9 @@ zoomEl.addEventListener('click', e => { const b = e.target.closest('[data-z]'); 
 scrollEl.addEventListener('scroll', () => {
   const m = scrollEl.scrollHeight - scrollEl.clientHeight;
   $('#sProg').style.transform = `scaleX(${m > 0 ? scrollEl.scrollTop / m : 0})`;
+  moveBands();
 }, { passive: true });
+function moveBands() { const y = scrollEl.scrollTop; $$('.band p', pileEl).forEach(b => { const d = +b.parentNode.dataset.dir; b.style.transform = `translate3d(${(d < 0 ? -y * 0.45 : y * 0.45 - b.offsetWidth * 0.5).toFixed(1)}px,-50%,0)`; }); }
 function setOpen(el, on) { el.classList.toggle('open', on); el.setAttribute('aria-hidden', String(!on)); }
 function sync() {
   document.body.classList.toggle('sheet-open', S.sel >= 0 || !!openPanel);
@@ -840,24 +902,60 @@ function accentOf(p, cb) {
   im.onerror = () => cb(fall);
   im.src = /^https?:/.test(f) ? f : 'img/' + f;
 }
+// one drawn mark per project, used wherever the lettering wants an icon (viewBox 0 0 100 100, even-odd)
+const ICON = {
+  star: '<polygon points="50,2 61,37 98,37 68,59 79,95 50,73 21,95 32,59 2,37 39,37"/>',
+  smiley: '<path d="M50 4a46 46 0 1 0 0 92a46 46 0 1 0 0-92Z M34 30a7 9 0 1 0 0 18a7 9 0 1 0 0-18Z M66 30a7 9 0 1 0 0 18a7 9 0 1 0 0-18Z M26 58q24 26 48 0l-6-5q-18 18-36 0Z"/>',
+  play: '<path d="M24 10L90 50L24 90Z" stroke="currentColor" stroke-width="10" stroke-linejoin="round"/>',
+  bolt: '<path d="M58 2L14 56H44L36 98L86 40H54Z"/>',
+  ball: '<circle cx="50" cy="50" r="46"/><path d="M4 50H96M50 4V96M18 18Q40 50 18 82M82 18Q60 50 82 82" fill="none" stroke="var(--paper)" stroke-width="5"/>',
+  watch: '<path d="M34 2h32l4 20H30Z M34 98h32l4-20H30Z M50 18a32 32 0 1 0 0 64a32 32 0 1 0 0-64Z M50 30a20 20 0 1 0 0 40a20 20 0 1 0 0-40Z"/>',
+  lens: '<path d="M50 4a46 46 0 1 0 0 92a46 46 0 1 0 0-92Z M50 22a28 28 0 1 0 0 56a28 28 0 1 0 0-56Z M50 36a14 14 0 1 0 0 28a14 14 0 1 0 0-28Z"/>',
+  pin: '<path d="M50 2C26 2 12 20 12 40c0 26 38 58 38 58s38-32 38-58C88 20 74 2 50 2Z M50 26a14 14 0 1 0 0 28a14 14 0 1 0 0-28Z"/>',
+  phone: '<path d="M30 4h40a14 14 0 0 1 14 14v64a14 14 0 0 1-14 14H30a14 14 0 0 1-14-14V18A14 14 0 0 1 30 4Z M28 16h26a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z"/>',
+  bauble: '<path d="M42 4h16v12H42Z M50 18a40 40 0 1 0 0 80a40 40 0 1 0 0-80Z M14 54q36 18 72 0v10q-36 18-72 0Z"/>',
+  card: '<path d="M10 20h80a8 8 0 0 1 8 8v44a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V28a8 8 0 0 1 8-8Z M2 36h96v12H2Z M14 60h26v8H14Z"/>',
+  cd: '<path d="M50 4a46 46 0 1 0 0 92a46 46 0 1 0 0-92Z M50 36a14 14 0 1 0 0 28a14 14 0 1 0 0-28Z"/>',
+  butterfly: '<path d="M50 50C40 20 14 8 6 18c-8 12 6 30 30 34C16 56 8 74 18 86c10 10 28-8 32-30c4 22 22 40 32 30c10-12 2-30-18-34c24-4 38-22 30-34C86 8 60 20 50 50Z"/>',
+  peaks: '<path d="M2 90L36 22L54 54L66 36L98 90Z"/>',
+  sparkle: '<path d="M50 2C54 34 66 46 98 50C66 54 54 66 50 98C46 66 34 54 2 50C34 46 46 34 50 2Z"/>',
+  sun: '<path d="M50 28a22 22 0 1 0 0 44a22 22 0 1 0 0-44Z M46 2h8v18h-8Z M46 80h8v18h-8Z M2 46h18v8H2Z M80 46h18v8H80Z M14 20l6-6l12 12l-6 6Z M68 74l6-6l12 12l-6 6Z M80 14l6 6l-12 12l-6-6Z M26 68l6 6l-12 12l-6-6Z"/>',
+  floppy: '<path d="M8 8h70l14 14v70H8Z M28 8h36v26H28Z M24 56h52v36H24Z"/>',
+  cactus: '<path d="M40 96V20a10 10 0 0 1 20 0v30h8V38a8 8 0 0 1 16 0v18a10 10 0 0 1-10 10H60v30Z M40 70H26a10 10 0 0 1-10-10V44a8 8 0 0 1 16 0v10h8Z"/>',
+  wave: '<path d="M2 70C14 30 44 14 70 26c14 8 14 26 0 28c-10 0-12-10-6-14C44 36 30 56 34 70c10-8 22-8 32 0c10 8 22 8 32 0v24H2Z"/>',
+  castle: '<path d="M10 96V40h10v10h10V40h10V18l10-14l10 14v22h10v10h10V40h10v56H60V74a10 10 0 0 0-20 0v22Z"/>',
+  snow: '<path d="M50 4V96M10 27L90 73M10 73L90 27M38 12l12 12l12-12M38 88l12-12l12 12" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
+  heart: '<path d="M50 92C10 62 2 40 10 22c10-18 32-16 40 2c8-18 30-20 40-2c8 18 0 40-40 70Z"/>',
+  moon: '<path d="M62 4A46 46 0 1 0 96 62A36 36 0 0 1 62 4Z"/>',
+  pine: '<path d="M50 2L74 34H62L82 62H68L90 88H56v10H44V88H10L32 62H18L38 34H26Z"/>',
+  eye: '<path d="M2 50C22 18 78 18 98 50C78 82 22 82 2 50Z M50 30a20 20 0 1 0 0 40a20 20 0 1 0 0-40Z M50 42a8 8 0 1 0 0 16a8 8 0 1 0 0-16Z"/>',
+  camera: '<path d="M8 26h20l8-12h28l8 12h20v60H8Z M50 36a18 18 0 1 0 0 36a18 18 0 1 0 0-36Z"/>',
+};
+const PICON = { 'google-skills': 'smiley', 'netflix-ads': 'play', 'chevy-ev': 'bolt', 'fitbit-air': 'ball', 'pixel-watch': 'watch', 'pixel-phone': 'lens', 'pixel-tag': 'pin', 'pixel-cases': 'phone',
+  christmas: 'bauble', trubit: 'card', diskhe: 'cd', soledad: 'butterfly', altra: 'peaks', 'ai-posters': 'sparkle', 'summer-stickers': 'sun', 'diskhe-retro': 'floppy',
+  'ph-chile': 'peaks', 'ph-mexico': 'cactus', 'ph-buzios': 'wave', 'ph-disney': 'castle', 'ph-nieve': 'snow', 'ph-friends': 'heart', 'ph-nightshift': 'moon', 'ph-brc': 'pine', 'ph-ciones': 'camera', 'ph-dept': 'eye' };
+const iconOf = p => '<svg class="star ico" viewBox="0 0 100 100" fill-rule="evenodd" aria-hidden="true">' + ICON[(p && PICON[p.id]) || 'star'] + '</svg>';
 // titles as lettering: every word stays whole, every letter gets its own tilt
+const blobHTML = txt => txt.split(/\s+/).map(w => '<span class="w">' + [...w].map(ch => '<span>' + esc(ch) + '</span>').join('') + '</span>').join(' ');
 function blobText(el, txt, star) {
   el.classList.add('blob'); el.setAttribute('aria-label', txt);
-  el.innerHTML = txt.split(/\s+/).map(w => '<span class="w">' + [...w].map(ch => '<span>' + esc(ch) + '</span>').join('') + '</span>').join(' ') +
-    (star ? '<svg class="star" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,2 61,37 98,37 68,59 79,95 50,73 21,95 32,59 2,37 39,37"/></svg>' : '');
+  el.innerHTML = blobHTML(txt) + (star || '');
 }
 function openProject(i) {
   if (openPanel) { setOpen(openPanel, false); openPanel = null; }
   S.sel = i; setHover(-1);
   const p = P[i];
   $('#sCount').textContent = `${String(i + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}`;
-  blobText($('#sTitle'), p.name, true);
+  blobText($('#sTitle'), p.name, iconOf(p));
   $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
   $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
   accentOf(p, a => {                                              // every project is lit in its own colour, taken from its cover
     if (S.sel !== i) return;
     sheet.style.setProperty('--acc', `rgb(${a[0]},${a[1]},${a[2]})`);
+    const lum = a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11, kd = lum > 105 ? 105 / lum : 1, kl = lum < 165 ? (165 - lum) / (255 - lum) : 0;   // the same hue, deep enough for paper and bright enough for the dark room
+    sheet.style.setProperty('--accD', `rgb(${a.map(v => Math.round(v * kd)).join(',')})`);
+    sheet.style.setProperty('--accL', `rgb(${a.map(v => Math.round(v + (255 - v) * kl)).join(',')})`);
     sheet.style.setProperty('--accInk', a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 > 150 ? '#121216' : '#fff');
   });
   buildWall(p);
@@ -911,7 +1009,7 @@ const themeBtn = $('#theme');
 function setTheme(dark, save) {
   S.theme = dark ? 1 : 0;
   document.body.classList.toggle('dark', dark);
-  themeBtn.textContent = dark ? 'Light' : 'Dark'; themeBtn.setAttribute('aria-pressed', String(dark));
+  themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); themeBtn.setAttribute('aria-pressed', String(dark));
   if (save) try { localStorage.setItem('nano.theme', dark ? 'dark' : 'light'); } catch (_) {}
 }
 themeBtn.addEventListener('click', () => setTheme(!S.theme, true));

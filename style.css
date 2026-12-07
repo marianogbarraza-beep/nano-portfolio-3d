@@ -75,7 +75,9 @@ body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacit
 .clients b{color:var(--ink);font-weight:600;display:inline-block;transition:opacity .35s,transform .35s var(--ease)}
 .clients b.out{opacity:0;transform:translateY(6px)}
 
-.reach{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+.reach{margin-top:12px;display:flex;flex-wrap:nowrap;width:max-content;gap:6px;pointer-events:auto}
+.reach a{white-space:nowrap}
+@media (max-width:560px){.reach{flex-wrap:wrap;width:auto}.reach .reachMail{flex:1 0 100%;text-align:center}}
 .reach a{background:var(--paper);border:1px solid var(--ink);padding:5px 9px;font-weight:600;transition:background .2s,color .2s}
 .reach a:hover{background:var(--ink);color:var(--paper)}
 .reach .reachMail{background:var(--ink);color:var(--paper);text-transform:none}
@@ -257,6 +259,34 @@ body .stage .cta:hover{background:var(--ink);color:var(--paper);border-color:var
 .pc figcaption{position:absolute;left:0;bottom:-1.7em;font-weight:600;color:var(--mute);font-size:11px}
 .row.n1 .pc{flex:none;width:min(100%,calc(80vh * var(--ar)))}
 .row.n1.a0{justify-content:flex-start}.row.n1.a1{justify-content:flex-end}.row.n1.a2{justify-content:center}
+.say{text-transform:none;flex:1 1 0;min-width:0;align-self:center;container-type:inline-size;opacity:0;transform:translateY(30px) rotate(2deg);transition:opacity .8s var(--ease) .25s,transform 1s var(--ease) .25s;pointer-events:none}
+.say.in{opacity:1;transform:rotate(-3deg)}
+.say>div{display:none;padding:0 6cqw}
+@container (min-width:230px){.say>div{display:block}}
+.say i{display:block;font:italic 400 clamp(20px,7cqw,46px)/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;color:var(--hot);margin:0 0 .1em .2em;transform:rotate(-2deg)}
+.say b{display:block;font-size:clamp(34px,13cqw,120px);line-height:.88;white-space:normal;filter:url(#inkM);letter-spacing:-.05em;padding:.06em .04em}
+.say b .w{white-space:nowrap;display:inline-block}
+.say b .star{width:.4em;height:.4em;fill:var(--yellow);stroke:var(--ink);stroke-width:5;stroke-linejoin:round;animation:inSpin 9s linear infinite}
+.say em{display:inline-block;margin:.9em 0 0 .4em;font:900 clamp(10px,2.6cqw,15px)/1 var(--sans);font-stretch:110%;font-style:normal;text-transform:uppercase;border:.16em solid currentColor;border-radius:50%;padding:.55em 1.1em .5em;transform:rotate(-4deg);color:var(--pop)}
+.say i{color:var(--ink)}.say em{color:var(--accT)}
+.say.c0 b,.say.c2 b{color:var(--accT)}.say.c1 b{color:var(--ink)}.say.c1 i{color:var(--accT)}
+.say b .star{fill:var(--ink);stroke:none;animation:icoRock 2.6s ease-in-out infinite alternate}
+.say.c1 b .star{fill:var(--accT)}
+.stage{--accD:#0c2fd6;--accL:#8ea4ff;--accT:var(--accD)}
+body.dark .stage{--accT:var(--accL)}
+.stage h2{color:var(--accT)}
+.stage h2 .star{fill:var(--ink);animation:icoRock 2.6s ease-in-out infinite alternate}
+.stNext>span,.stNext:hover b{color:var(--accT)}
+.ico{color:inherit;fill:currentColor;margin-left:.12em;vertical-align:-.02em}
+@keyframes icoRock{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+/* giant words sliding behind the prints */
+.pile{position:relative;overflow-x:clip}
+.row{position:relative;z-index:1}
+.band{height:0;position:relative;z-index:0;pointer-events:none}
+.band p{position:absolute;left:0;top:0;margin:0;padding:.14em .1em;white-space:nowrap;font-size:clamp(110px,21vw,400px);line-height:1;color:var(--acc);opacity:.42;will-change:transform;filter:url(#ink)}
+.band p .w{margin-right:.2em}
+.band .ico{width:.6em;height:.6em;margin:0 .22em;animation:none}
+body.dark .band p{opacity:.3}
 .row.n2.a1{padding-left:8%}.row.n2.a0{padding-right:8%}
 body.dark .pc{box-shadow:0 0 0 1px rgba(255,255,255,.3),0 0 60px -10px var(--acc),0 24px 60px -10px #000}
 /* the page ends by handing you the next project */
@@ -280,6 +310,7 @@ body.dark .pc{box-shadow:0 0 0 1px rgba(255,255,255,.3),0 0 60px -10px var(--acc
 .zoom b{background:var(--acc);color:var(--accInk);padding:2px 6px}
 @media (max-width:760px){
   .stInfo{grid-template-columns:1fr;gap:14px}
+  .say{display:none}
   .row{flex-direction:column}.row .pc,.row.n1 .pc{flex:none;width:100%}.row.n2{padding:0!important}
   .stTop button{padding:5px 9px}
   .stNext img{display:none}
@@ -295,7 +326,45 @@ body.dark .pc{box-shadow:0 0 0 1px rgba(255,255,255,.3),0 0 60px -10px var(--acc
 .rows li.top i{color:var(--ink);font-weight:600}
 /* about: my photo beside the intro, and the promotions inside each job */
 .abTop{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:22px;align-items:start;margin-bottom:28px}
-.abTop .lead{margin:0}
+.abTop .lead{margin:0;position:relative}
+.abTop{margin-bottom:54px}
+.abPic{position:relative}
+/* graffiti over the photo and the copy */
+.abDoodle{position:absolute;left:6px;top:6px;width:calc(100% - 12px);height:auto;pointer-events:none;overflow:visible;transform:rotate(-4deg);transform-origin:50% 30%}
+.abDoodle{filter:url(#wob)}
+.abDoodle path{fill:none;stroke:#121216;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.abDoodle .fat{stroke-width:10}
+.abTag{position:absolute;left:-6%;bottom:-20%;width:max-content;transform:rotate(-8deg);pointer-events:none;
+  filter:drop-shadow(2px 0 0 var(--paper)) drop-shadow(-2px 0 0 var(--paper)) drop-shadow(0 2px 0 var(--paper)) drop-shadow(0 -2px 0 var(--paper))}
+.abTag i{display:block;font:italic 400 17px/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;color:var(--ink);margin:0 0 -2px 6px;white-space:nowrap;text-transform:none}
+.abTag .blob{display:block;font-size:clamp(28px,2.7vw,38px);line-height:.86;white-space:normal;width:5.4em;filter:url(#inkS);letter-spacing:-.05em;padding:3px}
+.abTag .blob .w{white-space:nowrap;display:inline-block}
+/* the highlights in the lists, done with the same marker */
+.rows li.top b{position:relative;z-index:0;justify-self:start}
+.rows li.top b::before{content:"";position:absolute;inset:-14% -16% -10% -14%;border:2.5px solid var(--ink);border-left-width:3.5px;border-radius:50%;transform:rotate(-6deg);z-index:-1;filter:url(#wob)}
+.rows li.top b::after{content:"\2731";position:absolute;right:-34%;top:-30%;font:900 20px/1 var(--sans);color:var(--ink);transform:rotate(14deg)}
+.rows li.top mark{display:inline-block;background:none;color:var(--blue);padding:0;font-weight:900;font-stretch:90%;letter-spacing:-.06em;filter:url(#inkS);transform:rotate(-5deg);font-size:1.25em}
+.rows .steps li em{flex:0 0 100%;display:flex;align-items:center;gap:2px;background:none;padding:0;margin:0 0 2px -4px;font-size:17px;text-transform:none;color:var(--pop);transform:rotate(-3deg);transform-origin:left}
+.rows .steps li em .blob{filter:url(#inkS);letter-spacing:-.04em;line-height:1;padding:2px}
+.dArrow{width:1.1em;height:1.1em;flex:none;filter:url(#wob)}
+.dArrow path{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+/* hover a doodle and it jiggles between a few held poses, like stop motion */
+@keyframes jig{0%{rotate:-3deg;translate:0 0}25%{rotate:2.5deg;translate:1px -2px}50%{rotate:-1.5deg;translate:-1px 1px}75%{rotate:3deg;translate:2px 0}}
+@keyframes jig2{0%{rotate:2deg;translate:1px 0}25%{rotate:-3deg;translate:-1px 1px}50%{rotate:3deg;translate:0 -2px}75%{rotate:-1deg;translate:-2px 0}}
+.abPic:hover .abDoodle,.abTop .lead:hover .scrawl,.rows li.top:hover b::before,.rows .steps li:hover em,.stage h2:hover .w,.say:hover .w,.stNext:hover b .w{animation:jig .5s steps(1,end) infinite}
+.abPic:hover .abTag .blob,.abTop .lead:hover .circ::after,.rows li.top:hover mark,.rows li.top:hover b::after,.stage h2:hover .w:nth-child(2n),.stNext:hover b .w:nth-child(2n){animation:jig2 .5s steps(1,end) infinite}
+@media (prefers-reduced-motion:reduce){.abDoodle,.scrawl,.abTag .blob,.rows em,.rows mark,.w{animation:none!important}}
+.themeIco{display:inline-grid;place-items:center;width:30px;height:30px;padding:0!important}
+.themeIco svg{grid-area:1/1;width:15px;height:15px;fill:currentColor;transition:transform .5s var(--ease),opacity .3s}
+.themeIco .iSun,body.dark .themeIco .iMoon{opacity:0;transform:rotate(-90deg) scale(.4)}
+body.dark .themeIco .iSun{opacity:1;transform:none}
+.themeIco:hover svg{transform:rotate(20deg)}
+.circ{position:relative;white-space:nowrap}
+.circ::after{content:"";position:absolute;inset:-.18em -.5em -.22em;border:2px solid var(--hot);border-radius:50%;transform:rotate(-4deg);border-left-width:3px;border-bottom-width:1px;filter:url(#wob)}
+.scrawl{display:flex;align-items:flex-start;justify-content:flex-end;gap:4px;font-style:normal;color:var(--hot);margin:.55em 0 0;transform:rotate(-5deg);transform-origin:right}
+.scrawl .blob{color:var(--hot);font-size:1.3em;line-height:1;filter:url(#inkS);letter-spacing:-.04em;padding:2px}
+.scrawl .blob .w{margin-right:.18em}
+.scrawl .dArrow{width:1.7em;height:1.7em;margin-top:-.5em}
 .abPic{margin:0;transform:rotate(-2deg);background:#fff;padding:6px 6px 0;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 24px rgba(0,0,0,.18)}
 .abPic img{display:block;width:100%;height:auto}
 .abPic figcaption{font:400 9px/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:#121216;padding:7px 0}
@@ -305,3 +374,27 @@ body.dark .pc{box-shadow:0 0 0 1px rgba(255,255,255,.3),0 0 60px -10px var(--acc
 .rows .steps em{font-style:normal;font-size:9px;text-transform:uppercase;background:var(--yellow);color:#121216;padding:1px 5px}
 .rows .steps u{text-decoration:none;color:var(--mute)}
 @media (max-width:560px){.abTop{grid-template-columns:1fr}.abPic{width:150px}}
+
+/* languages, with flags doodled in marker */
+.langs{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center}
+.langs span{display:inline-flex;align-items:center;gap:8px}
+.flag{width:38px;height:34px;flex:none;overflow:visible;filter:url(#wob);transform:rotate(-6deg)}
+.langs span:nth-child(2) .flag{transform:rotate(5deg)}
+.flag path{fill:none;stroke:var(--ink);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.flag .f1{fill:#7cc4ff;stroke:none}.flag .f2{fill:var(--yellow);stroke:var(--ink);stroke-width:2}
+.flag .f3{fill:#2b4bff;stroke:none}.flag .f4{stroke:#fff;stroke-width:5}
+.langs span:hover .flag{animation:jig .5s steps(1,end) infinite}
+
+/* speech bubble by my head: small, drawn in marker, so "Portfolio" stays the one loud thing */
+.wallTag{position:fixed;inset:0;z-index:5;pointer-events:none;color:var(--ink);transition:opacity .6s var(--ease)}
+body.loading .wallTag,body.sheet-open .wallTag,body[data-mode=wall] .wallTag{opacity:0}
+.bubble{position:absolute;left:0;top:0;padding:1.1em 1.5em 2em 1.6em;font-size:clamp(13px,1.35vw,22px);opacity:0;transition:opacity .3s;will-change:transform}
+.bubble[data-side=l] svg{transform:scaleX(-1)}
+.bubble[data-side=l]{padding:1.1em 1.6em 2em 1.5em}
+.bubble svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:url(#wob)}
+.bubble svg path{fill:var(--paper);stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.bubble .blob{position:relative;display:block;color:var(--ink);font-size:1em;line-height:.95;filter:url(#inkS);letter-spacing:-.04em;padding:1px 2px}
+.bubble .blob:last-child{color:var(--pop)}
+.bubble .blob .w{margin-right:.2em}
+@media (max-width:900px){.wallTag{display:none}}
+@media (prefers-reduced-motion:reduce){.wtDoodle{animation:none}}

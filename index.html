@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=38">
 <script>addEventListener("error",function(e){var p=document.querySelector(".introLine");if(p&&document.body.classList.contains("loading"))p.textContent="could not load: "+(e.message||(e.target&&(e.target.src||e.target.href))||"unknown error")},true)</script>
 </head>
 <body class="loading">
@@ -21,7 +21,8 @@
   <feGaussianBlur in="SourceGraphic" stdDeviation="3.2"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
 </filter>
 <filter id="inkM" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="2"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>
-<filter id="inkS" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="0.9"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter></svg>
+<filter id="inkS" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="0.9"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>
+<filter id="wob" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div id="intro" aria-hidden="true">
   <p class="inGhost" id="inGhost"></p>
   <div class="inFun">
@@ -43,7 +44,7 @@
     <button data-open="work">Work</button>
     <button data-open="about">About</button>
     <button data-open="contact">Contact</button>
-    <button id="theme" class="themeBtn" aria-pressed="false">Dark</button>
+    <button id="theme" class="themeBtn themeIco" aria-pressed="false" aria-label="Switch to dark mode"><svg class="iMoon" viewBox="0 0 100 100" aria-hidden="true"><path d="M62 4A46 46 0 1 0 96 62A36 36 0 0 1 62 4Z"/></svg><svg class="iSun" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 28a22 22 0 1 0 0 44a22 22 0 1 0 0-44Z M46 2h8v18h-8Z M46 80h8v18h-8Z M2 46h18v8H2Z M80 46h18v8H80Z M14 20l6-6l12 12l-6 6Z M68 74l6-6l12 12l-6 6Z M80 14l6 6l-12 12l-6-6Z M26 68l6 6l-12 12l-6-6Z"/></svg></button>
     <button id="sound" class="themeBtn" aria-pressed="false">Sound</button>
   </nav>
 </header>
@@ -73,6 +74,12 @@
     <button data-mode="drift">Drift</button>
   </div>
 </footer>
+
+<!-- a speech bubble coming out of me: one line of mine by way of The Office -->
+<div class="wallTag" aria-hidden="true">
+  <div class="bubble"><svg viewBox="0 0 200 120" preserveAspectRatio="none"><path d="M22 10 C70 2 150 4 184 14 C198 30 196 70 182 88 C140 98 92 96 60 92 C50 100 34 112 12 117 C26 104 30 96 30 88 C8 76 6 30 22 10 Z"/></svg>
+    <b class="blob"><span class="w"><span>B</span><span>e</span><span>a</span><span>r</span><span>s</span><span>.</span></span></b><b class="blob"><span class="w"><span>B</span><span>e</span><span>e</span><span>t</span><span>s</span><span>.</span></span></b><b class="blob"><span class="w"><span>B</span><span>r</span><span>a</span><span>n</span><span>d</span></span> <span class="w"><span>g</span><span>u</span><span>i</span><span>d</span><span>e</span><span>l</span><span>i</span><span>n</span><span>e</span><span>s</span><span>.</span></span></b></div>
+</div>
 
 <div id="tip" aria-hidden="true"><b></b><span></span></div>
 
@@ -120,14 +127,22 @@
   <div class="sheetBody">
     <h2>From curious creator to full-time designer.</h2>
     <div class="abTop">
-      <figure class="abPic"><img src="img/nano.png" alt="Nano Garcia Barraza" width="400" height="400" draggable="false"><figcaption>Nano · Buenos Aires</figcaption></figure>
-      <p class="lead">I’m Mariano, everyone calls me Nano. Senior Visual Designer in Buenos Aires, currently at DEPT® working on Google. Before that, Media.Monks and Accenture. I build campaigns, identities and digital product pages, and I shoot photos when nobody is asking for a deliverable.</p>
+      <figure class="abPic"><img src="img/nano.png" alt="Nano Garcia Barraza" width="400" height="400" draggable="false"><figcaption>Nano · Buenos Aires</figcaption><svg class="abDoodle" viewBox="0 0 400 400" aria-hidden="true">
+        <path d="M146 98 C140 52 174 32 204 35 C238 38 258 60 251 95 C222 85 180 86 146 98 C150 92 148 96 146 98"/>
+        <path d="M247 80 C272 70 304 82 314 102 C288 107 262 101 243 97"/>
+        <path d="M201 36 C196 54 195 72 198 87"/>
+        <path d="M196 30 C200 24 208 26 207 33 C206 39 197 38 196 30"/>
+        <path class="fat" d="M198 168 C188 157 172 159 166 170 C160 181 147 177 150 163 M198 168 C208 157 224 159 230 170 C236 181 249 177 246 163"/>
+        <path class="fat" d="M52 34 L52 78 M32 44 L72 68 M72 44 L32 68"/>
+        <path d="M318 286 C338 262 372 276 362 300 C352 322 318 312 330 290 C340 274 372 262 384 240 M384 240 L368 244 M384 240 L382 257"/>
+      </svg><span class="abTag" aria-hidden="true"><i>assistant to the</i><b class="blob"><span class="w"><span>R</span><span>e</span><span>g</span><span>i</span><span>o</span><span>n</span><span>a</span><span>l</span></span> <span class="w"><span>D</span><span>e</span><span>s</span><span>i</span><span>g</span><span>n</span><span>e</span><span>r</span></span></b></span></figure>
+      <p class="lead">I’m Mariano, everyone calls me Nano. Senior Visual Designer in Buenos Aires, currently at DEPT® working on Google. Before that, Media.Monks and Accenture. I build campaigns, identities and digital product pages, and I shoot photos when nobody is asking for a <span class="circ">deliverable</span>.<i class="scrawl" aria-hidden="true"><svg class="dArrow" viewBox="0 0 60 60" aria-hidden="true"><path d="M52 50 C40 52 22 44 14 16 M14 16 L8 32 M14 16 L28 24"/></svg><b class="blob"><span class="w"><span>t</span><span>h</span><span>a</span><span>t</span><span>’</span><span>s</span></span> <span class="w"><span>w</span><span>h</span><span>a</span><span>t</span></span> <span class="w"><span>s</span><span>h</span><span>e</span></span> <span class="w"><span>s</span><span>a</span><span>i</span><span>d</span></span></b></i></p>
     </div>
     <h3>Experience</h3>
     <ul class="rows">
       <li class="top"><b><mark>DEPT®</mark></b><span>Senior Visual Designer<small>Leading visual design for Google Store retail campaigns · Pixel Watch, Pixel Buds and wearables</small></span><i>2026–Now</i></li>
-      <li><b>Media.Monks</b><span>Senior Designer<ol class="steps"><li><em>↑ Promoted</em>Senior Designer<u>2023–2026</u></li><li>Graphic Designer &amp; Photo Retoucher<u>2021–2023</u></li></ol></span><i>2021–2026</i></li>
-      <li><b>Accenture</b><span>Senior Analyst · Design<ol class="steps"><li><em>↑ Promoted</em>MC Delivery Senior Analyst<u>2020–2021</u></li><li>MC Delivery Analyst<u>2018–2020</u></li></ol></span><i>2018–2021</i></li>
+      <li><b>Media.Monks</b><span>Senior Designer<ol class="steps"><li><em><svg class="dArrow" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 54 C26 40 32 26 30 8 M30 8 L16 24 M30 8 L44 22"/></svg><b class="blob"><span class="w"><span>p</span><span>r</span><span>o</span><span>m</span><span>o</span><span>t</span><span>e</span><span>d</span><span>!</span></span></b></em>Senior Designer<u>2023–2026</u></li><li>Graphic Designer &amp; Photo Retoucher<u>2021–2023</u></li></ol></span><i>2021–2026</i></li>
+      <li><b>Accenture</b><span>Senior Analyst · Design<ol class="steps"><li><em><svg class="dArrow" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 54 C26 40 32 26 30 8 M30 8 L16 24 M30 8 L44 22"/></svg><b class="blob"><span class="w"><span>p</span><span>r</span><span>o</span><span>m</span><span>o</span><span>t</span><span>e</span><span>d</span><span>!</span></span></b></em>MC Delivery Senior Analyst<u>2020–2021</u></li><li>MC Delivery Analyst<u>2018–2020</u></li></ol></span><i>2018–2021</i></li>
       <li><b>SPG</b><span>Editorial Designer</span><i>2017–2018</i></li>
       <li><b>Fundación Gutenberg</b><span>Designer · Community Manager</span><i>2015–2017</i></li>
     </ul>
@@ -139,7 +154,7 @@
     </ul>
     <h3>What I do</h3>
     <p class="tags"><span>Visual identity</span><span>Campaign design</span><span>Product detail pages</span><span>Presentation design</span><span>Photo retouching</span><span>AI image direction</span><span>Poster design</span><span>Photography</span></p>
-    <p class="small">Spanish (native) · English</p>
+    <p class="small langs"><span><svg class="flag" viewBox="0 0 70 62" aria-hidden="true"><path class="f1" d="M8 8 C22 2 34 14 62 8 V18 C40 24 24 12 8 18 Z"/><path class="f1" d="M8 28 C22 22 34 34 62 28 V38 C40 44 24 32 8 38 Z"/><circle class="f2" cx="35" cy="23" r="4.5"/><path d="M8 8 C22 2 34 14 62 8 V38 C40 44 24 32 8 38 Z M8 18 C22 12 34 24 62 18 M8 28 C22 22 34 34 62 28 M8 3 V60"/></svg>Spanish (native)</span><span><svg class="flag" viewBox="0 0 70 62" aria-hidden="true"><path class="f3" d="M8 8 C22 2 34 14 62 8 V38 C40 44 24 32 8 38 Z"/><path class="f4" d="M10 9 L60 37 M10 37 L60 9 M35 8 V39 M9 23 H61"/><path d="M8 8 C22 2 34 14 62 8 V38 C40 44 24 32 8 38 Z M8 3 V60"/></svg>English</span></p>
   </div>
 </aside>
 
@@ -160,10 +175,10 @@
 
 <noscript><p style="padding:2rem;font-family:monospace">This portfolio needs JavaScript and WebGL. Work lives at behance.net/marianogbarraza</p></noscript>
 
-<script src="data.js?v=23"></script>
-<script src="photos.js?v=23"></script>
+<script src="data.js?v=38"></script>
+<script src="photos.js?v=38"></script>
 <script>if(location.protocol==="file:")document.write('<script src="assets.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="main.js?v=23"></script>
+<script src="main.js?v=38"></script>
 </body>
 </html>
