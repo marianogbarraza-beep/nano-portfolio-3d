@@ -831,7 +831,6 @@ const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecti
 function sayings(p) {
   const first = t => t ? t.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, '') : '';
   const role = (p.role || '').split(' · '), out = [];
-  if (p.why) out.push(['why it works', first(p.why), null]);
   if (p.group === 'photo') out.push(['a', 'Photo series', p.year], ['shot by', 'Nano', role[1] || null]);
   else out.push(['made for', p.client, p.year]);
   if (role[0]) out.push(['my part', role[0], p.group === 'photo' ? null : role[1] || null]);
@@ -1093,7 +1092,7 @@ const digs = [...pct.children];
 const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) => { if (d.textContent !== v[i]) d.textContent = v[i]; }); };
 (function load() {
   const cap = Math.min(1, (performance.now() - t0) / 1500);       // never faster than the disc spin-up
-  shown += (Math.min(loaded, cap) - shown) * 0.2;
+  shown += (Math.min(loaded / 0.4, cap) - shown) * 0.2;       // the room opens once the first covers are in; the rest land on their cards as they arrive
   setNum(Math.round(shown * 100));
   if (!reduce) {                                                  // focus racks across the digits: each one drifts soft and snaps sharp on its own time
     const n = performance.now() / 1000, em = pct.offsetHeight || 300;
@@ -1104,7 +1103,7 @@ const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) 
     });
   }
   $('#bar').style.transform = 'scaleX(' + shown + ')'; $('#inItem').textContent = P[Math.min(N - 1, Math.floor(shown * N))].name;
-  if (shown > 0.995 || performance.now() - t0 > 12000) {
+  if (shown > 0.995 || performance.now() - t0 > 5000) {
     setNum(100);
     intro.classList.add('done'); S.started = true; loadSlides();
     digs.forEach(d => { d.style.filter = ''; });
