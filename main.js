@@ -72,8 +72,8 @@ const post = (() => {
   const bpx = new THREE.Vector2(); let rip = null;
   const fin = new THREE.ShaderMaterial({
     depthTest: false, vertexShader: vs,
-    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) } },
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip;
+    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) }, uHead: { value: new THREE.Vector3(0.5, 0.5, 0) } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip, uHead;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
@@ -85,8 +85,13 @@ const post = (() => {
         float front = rd - age * 1.3 + (vnoise(vUv * 9.) - .5) * .06;                                  // click shockwave, noisy rim
         float wave = sin(front * 46.) * smoothstep(.14, 0., abs(front)) * (1. - age) * (1. - age);
         uv += (rv / (rd + .0001)) * wave * .014; a += abs(wave) * .5;
+        // my head is a mosaic on purpose: big square pixels inside a yellow box
+        vec2 hv = (vUv - uHead.xy) * vec2(uAsp, 1.); float hcell = max(uHead.z, .0001) / 4.;
+        float hd = max(abs(hv.x), abs(hv.y)), hm = step(hd, uHead.z) * step(.001, uHead.z);
+        uv = mix(uv, uHead.xy + (floor(hv / hcell) + .5) * hcell / vec2(uAsp, 1.), hm);
+        float hbox = step(uHead.z, hd) * step(hd, uHead.z + hcell * .16) * step(.001, uHead.z);
         vec2 c = vUv - .5; float edge = smoothstep(.28, .72, length(c));
-        float rad = edge * 6. + a * 7. + uBlur;                    // soft edges + smear under the cursor
+        float rad = mix(edge * 6. + a * 7. + uBlur, hcell / uPx.y * .5, hm);   // soft edges + smear under the cursor; in the mosaic, average each block
         vec2 ca = d * .014 + c * edge * .005;                       // colour split
         float n = hash(vUv * 913. + fract(uT)) * 6.2832;
         vec3 col = vec3(0.);
@@ -98,6 +103,8 @@ const post = (() => {
           col.b += texture2D(tScene, uv + o - ca).b;
         }
         col = col / 8. + texture2D(tBloom, uv).rgb * uBloom * .85;   // glow
+        col = mix(col, floor(col * 6. + .5) / 6., hm);                // fewer colours in the mosaic
+        col = mix(col, vec3(1., .79, 0.), hbox);
         // visible trail: iridescent smoke that hangs where the cursor went
         float ink = texture2D(tTrail, vUv).z; ink = ink * ink * (3. - 2. * min(ink, 1.));
         ink *= .75 + .5 * vnoise(vUv * 5. + uT * .2);
@@ -113,6 +120,7 @@ const post = (() => {
   });
   const acc = new THREE.Vector2(), last = new THREE.Vector2(0.5, 0.5);
   return {
+    head(u, v, r) { fin.uniforms.uHead.value.set(u, v, r); },
     ripple(x, y) { if (!reduce) rip = { u: x / innerWidth, v: 1 - y / innerHeight }; },
     move(x, y) { const u = x / innerWidth, v = 1 - y / innerHeight; acc.x += u - last.x; acc.y += v - last.y; last.set(u, v); sim.uniforms.uMouse.value.set(u, v); },
     size(w, h, dpr) {
@@ -212,12 +220,15 @@ tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needs
 
 /* a 3D scan of me, printed: posterised colour, halftone shadows, ink outline (all of it hides a rough mesh) */
 const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
+const headP = new THREE.Vector3(), headQ = new THREE.Vector3();
 const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
 const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 } };
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
-    void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    void main(){ vUv = uv; vN = normalize(normalMatrix * normal);
+      float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * .45; p.y += max(p.y - .64, 0.) * .45 * k;   // big head, on purpose
+      vec4 mv = modelViewMatrix * vec4(p, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; varying vec2 vUv; varying vec3 vN, vV;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
@@ -244,7 +255,7 @@ const meMat = new THREE.ShaderMaterial({
 });
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
-  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * .009, 1.); }',
+  vertexShader: 'void main(){ float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * .45; p.y += max(p.y - .64, 0.) * .45 * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * .009, 1.); }',
   fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
@@ -563,6 +574,12 @@ function frame() {
   S.blur += (((openPanel ? 5 : S.sel >= 0 ? 9 : 0) + (1 - e) * 18) - S.blur) * (1 - Math.exp(-5 * dt));
   skyMat.uniforms.uT.value = t; skyMat.uniforms.uTh.value = S.th; skyMat.uniforms.uMouse.value.set(S.px, -S.py);
   sky.position.copy(camera.position);
+  if (me.visible && S.sel < 0) {                       // where my head is on screen, for the mosaic
+    me.updateMatrixWorld();
+    headP.set(0, 0.89, 0.02).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.52 * me.scale.y / ME_SCALE;
+    headP.project(camera); headQ.project(camera);
+    post.head(headP.x * 0.5 + 0.5, headP.y * 0.5 + 0.5, headP.z < 1 ? Math.abs(headQ.y - headP.y) * 0.5 : 0);
+  } else post.head(0.5, 0.5, 0);
   post.render(t, S.blur, S.th);
   requestAnimationFrame(frame);
 }
