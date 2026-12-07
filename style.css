@@ -40,6 +40,8 @@ body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacit
 .statement h1{font:800 clamp(20px,2.3vw,34px)/1.02 var(--sans);font-stretch:72%;letter-spacing:-.01em}
 .statement h1 span,.clients{background:var(--paper);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:.04em .22em}
 .clients{display:inline-block;padding:3px 6px}
+.statement h1{font-size:clamp(26px,3.1vw,46px)}
+.statement .who{margin:.5em 0 .25em}
 .statement mark{background:var(--yellow);color:var(--ink);padding:0 .18em}
 .clients{margin-top:16px;color:var(--mute);min-height:1.4em}
 .clients b{color:var(--ink);font-weight:600;display:inline-block;transition:opacity .35s,transform .35s var(--ease)}

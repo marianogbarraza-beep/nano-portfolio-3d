@@ -210,6 +210,59 @@ face.position.z = 0.9; face.renderOrder = 2; face.visible = false;
 centre.add(face);
 tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needsUpdate = true; face.visible = true; });
 
+/* a 3D scan of me, printed: posterised colour, halftone shadows, ink outline (all of it hides a rough mesh) */
+const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
+const ME_SCALE = 1.5;
+const meU = { uMap: { value: null }, uTh: { value: 0 } };
+const meMat = new THREE.ShaderMaterial({
+  uniforms: meU, fog: false,
+  vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
+    void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh; varying vec2 vUv; varying vec3 vN, vV;
+    void main(){
+      vec3 c = texture2D(uMap, vUv).rgb;
+      c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.4);
+      c = floor(c * 5. + .5) / 5.;                                                     // posterise: flattens blurry texture
+      vec3 n = normalize(vN);
+      float d = dot(n, normalize(vec3(.5, .7, .6))) * .5 + .5;
+      float sh = smoothstep(.66, .34, d);
+      vec2 q = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / 7.;
+      float ink = (1. - smoothstep(sh * .74 - .07, sh * .74 + .07, length(fract(q) - .5))) * step(.03, sh);
+      c = mix(c, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), ink * .88);        // halftone shadows in ink
+      float rim = pow(1. - max(dot(n, vV), 0.), 2.6);
+      c += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
+      gl_FragColor = vec4(pow(max(c, 0.), vec3(2.2)), 1.);
+    }`,
+});
+const meLine = new THREE.ShaderMaterial({
+  uniforms: meU, fog: false, side: THREE.BackSide,
+  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * .008, 1.); }',
+  fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
+});
+if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
+  const dv = new DataView(buf), nv = dv.getUint32(0, true), ni = dv.getUint32(4, true);
+  const mn = [0, 1, 2].map(k => dv.getFloat32(8 + k * 4, true)), mx = [0, 1, 2].map(k => dv.getFloat32(20 + k * 4, true));
+  let o = 32;
+  const idx = new Uint32Array(buf, o, ni); o += ni * 4;
+  const q = new Uint16Array(buf, o, nv * 3); o += nv * 6;
+  const uq = new Uint16Array(buf, o, nv * 2); o += nv * 4;
+  const nq = new Int8Array(buf, o, nv * 4);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
+  const mid = (mn[1] + mx[1]) / 2;
+  for (let i = 0; i < nv; i++) {
+    for (let k = 0; k < 3; k++) { pos[i * 3 + k] = mn[k] + q[i * 3 + k] / 65535 * (mx[k] - mn[k]) - (k === 1 ? mid : 0); nor[i * 3 + k] = nq[i * 4 + k] / 127; }
+    uv[i * 2] = uq[i * 2] / 65535; uv[i * 2 + 1] = uq[i * 2 + 1] / 65535;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  new THREE.TextureLoader().load('img/me.jpg', t => {
+    t.flipY = false; t.needsUpdate = true; meU.uMap.value = t;
+    me.add(new THREE.Mesh(g, meLine), new THREE.Mesh(g, meMat));
+    me.visible = true; face.material.opacity = 0; cdTilt.position.z = -1.1;      // the flat face becomes the click target only
+  });
+}).catch(() => {});
+
 /* ---------- cards ---------- */
 const AREA = 1.8;
 const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -357,15 +410,19 @@ const skyMat = new THREE.ShaderMaterial({
 const sky = new THREE.Mesh(new THREE.SphereGeometry(45, 32, 20), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
 /* ---------- state ---------- */
-const S = { mode: 'orbit', filter: 'all', sel: -1, hover: -1, scroll: 0, vel: 0, mx: 0, my: 0, px: 0, py: 0, intro: reduce ? 1 : 0, started: false, shift: 0, shiftT: 0, blur: 18, hu: 0.5, hv: 0.5, theme: 0, th: 0, spinT: 0, spin: 0, boost: 0 };
+const S = { mode: 'orbit', filter: 'featured', sel: -1, hover: -1, scroll: 0, vel: 0, mx: 0, my: 0, px: 0, py: 0, intro: reduce ? 1 : 0, started: false, shift: 0, shiftT: 0, blur: 18, hu: 0.5, hv: 0.5, theme: 0, th: 0, spinT: 0, spin: 0, boost: 0 };
 const cPaper = new THREE.Color(PAPER), cDark = new THREE.Color(0x08080e), cBg = new THREE.Color(PAPER), cInk = new THREE.Color(INK), cNeon = new THREE.Color(0x5b6dff);
 const match = p => S.filter === 'all' || (S.filter === 'featured' ? !!p.featured : p.group === S.filter);
+/* the pieces that pass the filter close ranks, so a short selection still fills the room */
+let LN = N;
+function relayout() { let k = 0; cards.forEach(c => { c.li = match(c.p) ? k++ : c.i; }); LN = Math.max(k, 1); }
+relayout();
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 const mod = (v, m) => ((v % m) + m) % m;
 const tp = new THREE.Vector3(), tr = new THREE.Vector3();
 
 function target(c, t) {
-  const i = c.i; let sc = 1;
+  const i = c.li, N = LN; let sc = 1;
   if (S.sel === i) {
     tp.set(0, 0.4, camZ - 3.2);      // flies at the camera; the pile of prints takes over from there
     tr.set(0, 0, 0);
@@ -432,6 +489,13 @@ function frame() {
   face.rotation.set(S.py * 0.3, S.px * 0.45 + S.spin, Math.sin(t * 0.8) * 0.04);
   face.position.y = Math.sin(t * 1.1) * 0.08 + S.boost * 0.5;
   face.scale.setScalar((S.hover === -2 ? 1.08 : 1) + S.boost * 0.35);
+  if (me.visible) {
+    face.scale.set(0.6, 1.45, 1); face.rotation.set(0, 0, 0);
+    me.rotation.set(S.py * 0.12, S.px * 0.7 + S.spin + Math.sin(t * 0.4) * 0.3, 0);
+    me.position.y = face.position.y;
+    me.scale.setScalar(ME_SCALE * ((S.hover === -2 ? 1.05 : 1) + S.boost * 0.2));
+    meU.uTh.value = S.th;
+  }
 
   // cards
   for (const c of cards) {
@@ -677,7 +741,7 @@ $('#index').innerHTML = P.map((p, i) => `<li><button data-i="${i}"><span>${Strin
 $('#index').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.filter = 'all'; markFilter(); openProject(+b.dataset.i); } });
 
 /* ---------- filters / modes ---------- */
-const markFilter = () => $$('[data-filter]').forEach(b => b.classList.toggle('on', b.dataset.filter === S.filter));
+const markFilter = () => { relayout(); $$('[data-filter]').forEach(b => b.classList.toggle('on', b.dataset.filter === S.filter)); };
 $$('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; markFilter(); }));
 $$('[data-mode]').forEach(b => b.addEventListener('click', () => {
   S.mode = b.dataset.mode; S.vel = 0; document.body.dataset.mode = S.mode;
