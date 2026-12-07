@@ -398,3 +398,15 @@ body.loading .wallTag,body.sheet-open .wallTag,body[data-mode=wall] .wallTag{opa
 .bubble .blob .w{margin-right:.2em}
 @media (max-width:900px){.wallTag{display:none}}
 @media (prefers-reduced-motion:reduce){.wtDoodle{animation:none}}
+/* the end of a project: a quiet way to write to me or pass the page on, above the loud "next" */
+.stBye{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:clamp(40px,8vh,90px) 0 clamp(24px,5vh,56px);padding-top:18px;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.stBye i{font:italic 400 clamp(22px,2.4vw,34px)/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;color:var(--accT);transform:rotate(-3deg);margin-right:10px}
+.stBye .cta{margin:0}
+.stBye button{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border:1px solid var(--ink);background:none;color:var(--ink);cursor:pointer}
+.stBye button:hover{background:var(--ink);color:var(--paper)}
+/* marker on my photo */
+.abInk{position:absolute;left:6px;top:6px;width:calc(100% - 12px);aspect-ratio:1;touch-action:none;cursor:crosshair;filter:url(#wob)}
+.abDoodle,.abTag{pointer-events:none}
+.abWipe{font:inherit;letter-spacing:inherit;text-transform:inherit;border:0;background:none;text-decoration:underline;cursor:pointer;color:inherit;padding:0}
+.abPic figcaption{text-align:right}
+@media (max-width:560px){.abPic{margin-bottom:38px}}

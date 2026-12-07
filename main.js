@@ -576,20 +576,28 @@ const LINES = [
   ['Scroll down.', "It's a", 'portfolio.'],
   ['Did I stutter?', 'No Comic Sans.'],
 ];
-let bubOff = 0, lineI = 0;
-function sayLine(i) {
-  lineI = i;
+let bubOff = 0, lineI = 0, bubT = 0, hovT = 0;
+function setLines(ls) {
   bubble.querySelectorAll('.blob').forEach(n => n.remove());
-  bubble.insertAdjacentHTML('beforeend', LINES[i].map(l => `<span class="blob">${blobHTML(l)}</span>`).join(''));
+  bubble.insertAdjacentHTML('beforeend', ls.map(l => `<span class="blob">${blobHTML(l)}</span>`).join(''));
+}
+function say(ls) {                                // shut up for a beat, swap, speak again
+  bubOff = 1; clearTimeout(bubT);
+  bubT = setTimeout(() => { setLines(ls); bubOff = 0; }, 380);
+}
+function randomLine() { let i; do i = Math.floor(Math.random() * LINES.length); while (i === lineI); lineI = i; return LINES[i]; }
+// point at a piece and I have something to say about it
+function hoverLine(p) {
+  const o = p.group === 'photo'
+    ? [['I shot that.', 'With a camera.', 'Fact.'], [p.name + '.', 'No filter.', 'Okay, one filter.']]
+    : [['Made for', p.client + '.', 'They said yes.'], ['Oh, ' + p.name + '.', 'Good choice.']];
+  o.push(['Click it.', "I'll wait."], ['That one?', 'My favourite.', "Don't tell the others."], [p.year + '.', 'Simpler times.']);
+  return o[Math.floor(Math.random() * o.length)];
 }
 (function nextLine() {
   setTimeout(() => {
-    if (document.hidden) return nextLine();
-    bubOff = 1;                                   // shut up for a beat, swap, speak again
-    setTimeout(() => {
-      let i; do i = Math.floor(Math.random() * LINES.length); while (i === lineI);
-      sayLine(i); bubOff = 0; nextLine();
-    }, 380);
+    if (!document.hidden && S.hover < 0) say(randomLine());
+    nextLine();
   }, 4500 + Math.random() * 7000);
 })();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -757,6 +765,7 @@ function pokeFace(x, y) {
   for (const st of stars) { st.spin += 14 + rnd() * 10; const a = rnd() * 6.283; st.off.x += Math.cos(a) * 2.2; st.off.y += Math.sin(a) * 2.2; }
   $('b', tip).textContent = SAY[sayN++ % SAY.length]; $('span', tip).textContent = 'nano says';
   tip.classList.add('on'); tip.style.transform = `translate(${x + 16}px,${y + 18}px)`;
+  say(randomLine());
   clearTimeout(sayT); sayT = setTimeout(() => { if (S.hover < 0) tip.classList.remove('on'); }, 1500);
 }
 addEventListener('pointermove', e => {
@@ -767,6 +776,7 @@ addEventListener('pointerdown', e => post.ripple(e.clientX, e.clientY));
 function setHover(i, x, y) {
   if (i !== S.hover) {
     S.hover = i;
+    clearTimeout(hovT); if (i >= 0) hovT = setTimeout(() => { if (S.hover === i) say(hoverLine(P[i])); }, 450);
     canvas.classList.toggle('hot', i >= 0 || i === -2);
     tip.classList.toggle('on', i >= 0 || i === -2);
     if (i === -2) { $('b', tip).textContent = 'that’s me'; $('span', tip).textContent = 'click, I dare you'; }
@@ -888,13 +898,15 @@ function accentOf(p, cb) {
     try {
       const c = document.createElement('canvas'); c.width = c.height = 24;
       const x = c.getContext('2d'); x.drawImage(im, 0, 0, 24, 24);
-      const d = x.getImageData(0, 0, 24, 24).data; let r = 0, g = 0, b = 0, w = 0;
-      for (let k = 0; k < d.length; k += 4) {                     // the vivid pixels decide, greys barely count
-        const mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]);
-        const q = Math.pow((mx - mn) / 255, 2) * (mx / 255) + 0.0001;
-        r += d[k] * q; g += d[k + 1] * q; b += d[k + 2] * q; w += q;
+      const d = x.getImageData(0, 0, 24, 24).data, bins = Array.from({ length: 12 }, () => [0, 0, 0, 0]); let w = 0;
+      for (let k = 0; k < d.length; k += 4) {                     // the vivid pixels vote by hue and the winning hue is the colour: averaging every hue only makes mud
+        const R = d[k], G = d[k + 1], B = d[k + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), dl = mx - mn;
+        const q = Math.pow(dl / 255, 2) * (mx / 255) + 0.0001;
+        let h = !dl ? 0 : mx === R ? ((G - B) / dl) % 6 : mx === G ? (B - R) / dl + 2 : (R - G) / dl + 4; if (h < 0) h += 6;
+        const bn = bins[Math.floor(h * 2) % 12]; bn[0] += R * q; bn[1] += G * q; bn[2] += B * q; bn[3] += q; w += q;
       }
-      p._acc = w > 0.5 ? [Math.round(r / w), Math.round(g / w), Math.round(b / w)] : fall;
+      const top = bins.reduce((a, b) => b[3] > a[3] ? b : a);
+      p._acc = w > 0.5 ? [Math.round(top[0] / top[3]), Math.round(top[1] / top[3]), Math.round(top[2] / top[3])] : fall;
     } catch (_) { p._acc = fall; }
     cb(p._acc);
   };
@@ -948,13 +960,15 @@ function openProject(i) {
   blobText($('#sTitle'), p.name, iconOf(p));
   $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
   $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
+  history.replaceState(null, '', '#' + p.id);                       // every project has its own address
+  $('#sHi').href = 'mailto:marianogbarraza@gmail.com?subject=' + encodeURIComponent('About ' + p.name); $('#sCopy').textContent = 'Copy link';
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
   accentOf(p, a => {                                              // every project is lit in its own colour, taken from its cover
     if (S.sel !== i) return;
     sheet.style.setProperty('--acc', `rgb(${a[0]},${a[1]},${a[2]})`);
-    const lum = a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11, kd = lum > 105 ? 105 / lum : 1, kl = lum < 165 ? (165 - lum) / (255 - lum) : 0;   // the same hue, deep enough for paper and bright enough for the dark room
+    const lum = a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11, kd = lum > 105 ? 105 / lum : 1, ml = Math.min(lum < 165 ? 165 / Math.max(lum, 1) : 1, 255 / Math.max(a[0], a[1], a[2], 1)), bl = a.map(v => v * ml), l2 = bl[0] * 0.3 + bl[1] * 0.59 + bl[2] * 0.11, kl = l2 < 150 ? (150 - l2) / (255 - l2) : 0;   // the same hue, deep enough for paper and bright enough for the dark room
     sheet.style.setProperty('--accD', `rgb(${a.map(v => Math.round(v * kd)).join(',')})`);
-    sheet.style.setProperty('--accL', `rgb(${a.map(v => Math.round(v + (255 - v) * kl)).join(',')})`);
+    sheet.style.setProperty('--accL', `rgb(${bl.map(v => Math.round(v + (255 - v) * kl)).join(',')})`);
     sheet.style.setProperty('--accInk', a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 > 150 ? '#121216' : '#fff');
   });
   buildWall(p);
@@ -967,6 +981,7 @@ function openProject(i) {
 }
 function closeAll() {
   S.sel = -1; setOpen(sheet, false); zoomTo(-1);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (openPanel) { setOpen(openPanel, false); openPanel = null; }
   sync();
 }
@@ -979,6 +994,15 @@ const step = d => { let i = S.sel; do { i = mod(i + d, N); } while (!match(P[i])
 $('#sPrev').onclick = () => step(-1);
 $('#sNext').onclick = () => step(1);
 $('#sNextBig').onclick = () => step(1);
+$('#sCopy').onclick = e => { const done = () => { e.currentTarget.textContent = 'Copied!'; }; navigator.clipboard ? navigator.clipboard.writeText(location.href).then(done, () => {}) : 0; };
+function openFromHash() {
+  const i = P.findIndex(p => p.id === decodeURIComponent(location.hash.slice(1)));
+  if (i < 0) { if (S.sel >= 0 && !location.hash) closeAll(); return; }
+  if (i === S.sel) return;
+  if (!match(P[i])) { S.filter = 'all'; markFilter(); }
+  openProject(i);
+}
+addEventListener('hashchange', openFromHash);
 $$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); closeAll(); }));
 $$('[data-open]').forEach(b => b.addEventListener('click', () => togglePanel(b.dataset.open)));
 addEventListener('keydown', e => {
@@ -1106,9 +1130,34 @@ const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) 
   if (shown > 0.995 || performance.now() - t0 > 5000) {
     setNum(100);
     intro.classList.add('done'); S.started = true; loadSlides();
+    if (location.hash.length > 1) setTimeout(openFromHash, reduce ? 0 : 1500);
     digs.forEach(d => { d.style.filter = ''; });
     setTimeout(() => document.body.classList.remove('loading'), reduce ? 0 : 1300);
     setTimeout(hideHint, 9000);
   } else requestAnimationFrame(load);
 })();
 requestAnimationFrame(frame);
+
+/* ---------- about: anyone can scribble on my photo ---------- */
+{
+  const pic = $('.abPic'), cap = $('figcaption', pic), cv = document.createElement('canvas'), wipe = document.createElement('button');
+  cv.className = 'abInk'; wipe.className = 'abWipe'; wipe.type = 'button'; wipe.textContent = 'wipe'; wipe.hidden = true;
+  pic.insertBefore(cv, cap); cap.textContent = 'draw on me '; cap.append(wipe);
+  let cx = null, last = null;
+  const at = e => [e.offsetX * cv.width / cv.clientWidth, e.offsetY * cv.height / cv.clientHeight];
+  cv.addEventListener('pointerdown', e => {
+    if (!cx) {
+      cv.width = cv.height = Math.round(cv.clientWidth * Math.min(devicePixelRatio || 1, 2));
+      cx = cv.getContext('2d'); cx.lineCap = cx.lineJoin = 'round'; cx.lineWidth = cv.width / 55; cx.strokeStyle = '#121216';
+    }
+    cv.setPointerCapture(e.pointerId); last = at(e); wipe.hidden = false;
+    cx.beginPath(); cx.moveTo(last[0], last[1]); cx.lineTo(last[0] + 0.1, last[1]); cx.stroke();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!last) return;
+    const p = at(e); cx.beginPath(); cx.moveTo(last[0], last[1]); cx.lineTo(p[0], p[1]); cx.stroke(); last = p;
+  });
+  const up = () => { last = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  wipe.onclick = () => { if (cx) cx.clearRect(0, 0, cv.width, cv.height); wipe.hidden = true; };
+}
