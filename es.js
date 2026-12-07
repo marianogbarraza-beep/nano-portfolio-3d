@@ -11,6 +11,7 @@ window.NANO_ES = {
   "scroll or drag to spin · click a piece to open it": "scrolleá o arrastrá para girar · tocá una pieza para abrirla",
   "scroll or drag to browse · click a piece to open it": "scrolleá o arrastrá para recorrer · tocá una pieza para abrirla",
   "click to skip": "tocá para saltear",
+  "design & art direction": "diseño y dirección de arte",
   "that’s me": "ese soy yo", "click, I dare you": "hacé clic, te desafío", "open": "abrir",
   // página de proyecto
   "Project": "Proyecto", "← Prev": "← Anterior", "Next →": "Siguiente →", "Close ✕": "Cerrar ✕",
