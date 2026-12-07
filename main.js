@@ -212,31 +212,39 @@ tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needs
 
 /* a 3D scan of me, printed: posterised colour, halftone shadows, ink outline (all of it hides a rough mesh) */
 const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
-const ME_SCALE = 1.5;
-const meU = { uMap: { value: null }, uTh: { value: 0 } };
+const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
+const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 } };
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
     void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform float uTh; varying vec2 vUv; varying vec3 vN, vV;
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; varying vec2 vUv; varying vec3 vN, vV;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
     void main(){
       vec3 c = texture2D(uMap, vUv).rgb;
-      c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.4);
-      c = floor(c * 5. + .5) / 5.;                                                     // posterise: flattens blurry texture
+      c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.5);
+      c = floor(c * 4. + .5) / 4.;                                                     // posterise: flattens blurry texture
       vec3 n = normalize(vN);
       float d = dot(n, normalize(vec3(.5, .7, .6))) * .5 + .5;
-      float sh = smoothstep(.66, .34, d);
-      vec2 q = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / 7.;
-      float ink = (1. - smoothstep(sh * .74 - .07, sh * .74 + .07, length(fract(q) - .5))) * step(.03, sh);
-      c = mix(c, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), ink * .88);        // halftone shadows in ink
+      // layer 1: the colour itself is printed as dots on paper, fatter where it is darker
+      float lum = dot(c, vec3(.299, .587, .114)) * mix(.6, 1., smoothstep(.25, .7, d));
+      float r1 = sqrt(clamp(1. - lum, 0., 1.)) * .8;
+      float k1 = 1. - smoothstep(r1 - .08, r1 + .08, screen(gl_FragCoord.xy, .262, 6.));
+      vec3 col = mix(mix(vec3(.945, .933, .902), c, .55), c * .78, k1);
+      // layer 2: shadows as a second screen in ink, slightly out of register
+      float sh = smoothstep(.62, .3, d);
+      float k2 = (1. - smoothstep(sh * .72 - .07, sh * .72 + .07, screen(gl_FragCoord.xy + 2.5, .785, 6.))) * step(.03, sh);
+      col = mix(col, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), k2 * .86);
+      col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16;                // grain, 12 fps like the room
       float rim = pow(1. - max(dot(n, vV), 0.), 2.6);
-      c += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
-      gl_FragColor = vec4(pow(max(c, 0.), vec3(2.2)), 1.);
+      col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
+      gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
-  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * .008, 1.); }',
+  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * .009, 1.); }',
   fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
@@ -259,7 +267,7 @@ if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayB
   new THREE.TextureLoader().load('img/me.jpg', t => {
     t.flipY = false; t.needsUpdate = true; meU.uMap.value = t;
     me.add(new THREE.Mesh(g, meLine), new THREE.Mesh(g, meMat));
-    me.visible = true; face.material.opacity = 0; cdTilt.position.z = -1.1;      // the flat face becomes the click target only
+    me.visible = true; face.material.opacity = 0;     // the flat face becomes the click target only
   });
 }).catch(() => {});
 
@@ -490,11 +498,15 @@ function frame() {
   face.position.y = Math.sin(t * 1.1) * 0.08 + S.boost * 0.5;
   face.scale.setScalar((S.hover === -2 ? 1.08 : 1) + S.boost * 0.35);
   if (me.visible) {
-    face.scale.set(0.6, 1.45, 1); face.rotation.set(0, 0, 0);
-    me.rotation.set(S.py * 0.12, S.px * 0.7 + S.spin + Math.sin(t * 0.4) * 0.3, 0);
-    me.position.y = face.position.y;
-    me.scale.setScalar(ME_SCALE * ((S.hover === -2 ? 1.05 : 1) + S.boost * 0.2));
-    meU.uTh.value = S.th;
+    face.scale.set(0.85, 2.1, 1); face.rotation.set(0, 0, 0);
+    const ms = ME_SCALE * ((S.hover === -2 ? 1.04 : 1) + S.boost * 0.12);
+    me.rotation.set(0, t * 0.45 + S.px * 0.6 + S.spin + S.scroll * 1.2, 0);      // always turning, like a record
+    me.position.y = ME_Y + S.boost * 0.35;
+    me.scale.setScalar(ms);
+    meU.uTh.value = S.th; meU.uT.value = t;
+    // the CD lies down and becomes the turntable under my feet
+    cdTilt.rotation.set(-1.34 + S.py * 0.12, 0, 0);
+    cdTilt.position.set(0, ME_Y - ME_H / 2 * ME_SCALE - 0.02, me.position.z);
   }
 
   // cards
