@@ -222,13 +222,13 @@ tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needs
 const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
 const headP = new THREE.Vector3(), headQ = new THREE.Vector3();
 const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
-const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.0185, 0.1) } };   // face centre x, y, pixel size, front z
+const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.012, 0.085) } };   // face centre x, y, pixel size, front z
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
     varying vec3 vP, vNo;
     void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vP = position; vNo = normal;
-      float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * .45; p.y += max(p.y - .64, 0.) * .45 * k;   // big head, on purpose
+      float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k;   // big head, on purpose
       vec4 mv = modelViewMatrix * vec4(p, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -254,18 +254,18 @@ const meMat = new THREE.ShaderMaterial({
       // the face is a mosaic on purpose: flat square pixels that keep reshuffling and crumble at the edge
       vec2 fp = vec2(atan(vP.x - uFace.x, vP.z - uFace.w) * .105, vP.y);            // unrolled around the head, so the pixels stay square from any side
       vec2 fcell = floor(fp / uFace.z), fcc = (fcell + .5) * uFace.z;
-      float fe = length((fcc - vec2(0., uFace.y)) / (uFace.z * vec2(5.6, 7.2)));
+      float fe = length((fcc - vec2(0., uFace.y)) / vec2(.118, .138));
       float tick = floor(uT * 5. + hash(fcell) * 9.);
       float fh = hash(fcell * 1.7 + tick * .37), fedge = hash(fcell + floor(uT * 2.5 + hash(fcell.yx) * 5.) * 3.1);
-      float fm = step(fe, .72 + fedge * .62) * step(uFace.w, vP.z) * step(.6, vP.y);
-      vec3 px = fh < .3 ? vec3(.9, .7, .56) : fh < .52 ? vec3(.62, .43, .32) : fh < .7 ? vec3(.95, .93, .9) : fh < .88 ? vec3(.09, .08, .1) : fh < .95 ? vec3(1., .9, 0.) : vec3(.05, .18, .84);
+      float fm = step(fe, .96 + fedge * .34) * step(uFace.w, vP.z) * step(.6, vP.y);          // whole face covered, only the rim crumbles
+      vec3 px = vec3(fh < .22 ? .86 : fh < .44 ? .66 : fh < .64 ? .42 : fh < .82 ? .2 : .06);   // black and white
       col = mix(col, px, fm);
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
-  vertexShader: 'void main(){ float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * .45; p.y += max(p.y - .64, 0.) * .45 * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * .009, 1.); }',
+  vertexShader: 'void main(){ float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * .009, 1.); }',
   fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
