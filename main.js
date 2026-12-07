@@ -75,8 +75,8 @@ const post = (() => {
   const bpx = new THREE.Vector2(); let rip = null;
   const fin = new THREE.ShaderMaterial({
     depthTest: false, vertexShader: vs,
-    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) }, uHead: { value: new THREE.Vector3(0.5, 0.5, 0) }, uPeek: { value: new THREE.Vector2(0, 0) } },
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip, uHead; uniform vec2 uPeek;
+    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) }, uHead: { value: new THREE.Vector3(0.5, 0.5, 0) }, uPeek: { value: new THREE.Vector2(0, 0) }, uMode: { value: 1 } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip, uHead; uniform vec2 uPeek; uniform float uMode;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
@@ -102,7 +102,7 @@ const post = (() => {
         hon = max(hon, step(abs(hy), 1.05));                                                 // …but never a gap over the face itself
         float hw = hR * (1.4 + pow(hash(vec2(hband * 5.3, htick)), 3.) * .55);               // ragged sides that stay close to the cheeks
         float hc = (hash(vec2(hband * 2.3, htick)) - .5) * hR * .3;
-        float hm = hon * smoothstep(hw, hw * .55, abs(hv.x - hc)) * step(.001, uHead.z);
+        float hm = hon * smoothstep(hw, hw * .55, abs(hv.x - hc)) * step(.001, uHead.z) * (1. - uMode);
         // a blink of signal: a slit snaps open over my face and shuts again, a few bands lagging behind
         float hopen = sin(uPeek.x * 3.1416) * 1.7;
         float hrev = smoothstep(hopen, hopen * .6, abs(hy - uPeek.y)) * step(.001, uPeek.x) * step(.22, hash(vec2(hband, floor(uT * 30.))));
@@ -114,9 +114,16 @@ const post = (() => {
         uv.x += hslip * hm / uAsp;
         float hq = hR * (.1 + hash(vec2(hband, 5.)) * .14) / uAsp;                          // some lines break into chunky blocks instead
         uv.x = mix(uv.x, floor(uv.x / hq) * hq, hm * step(hk, .3) * step(.12, hk));
+        // the plain look (uMode 1): my face as a classic mosaic, square blocks snapped to a grid that rides with my head
+        float pq = hR * .33 * (1. - .68 * sin(uPeek.x * 3.1416));                               // the blink of signal: for a moment the blocks get small enough to see me
+        vec2 pg = vec2(pq / uAsp, pq), pcu = uHead.xy + (floor((vUv - uHead.xy) / pg) + .5) * pg;
+        vec2 pb = (pcu - uHead.xy) * vec2(uAsp, 1.);
+        float pm = step(length(pb / vec2(hR * 1.4, hR * 1.5)), 1.) * step(.001, uHead.z) * uMode;
+        uv = mix(uv, pcu, pm);
         vec2 c = vUv - .5; float edge = smoothstep(.28, .72, length(c));
         float rad = edge * 6. + a * 7. + uBlur;                    // soft edges + smear under the cursor
-        vec2 ca = d * .014 + c * edge * .005;                       // colour split
+        rad *= 1. - pm;                                              // blocks stay hard-edged
+        vec2 ca = (d * .014 + c * edge * .005) * (1. - pm);         // colour split
         ca.x += hm * hR * .03 / uAsp;                              // glitching lines split into red and blue
         float n = hash(vUv * 913. + fract(uT)) * 6.2832;
         vec3 col = vec3(0.);
@@ -124,6 +131,7 @@ const post = (() => {
           float fi = float(i), ang = n + fi * 2.39996, r = sqrt((fi + .5) / 8.) * rad;
           vec2 o = vec2(cos(ang), sin(ang)) * r * uPx;
           o = mix(o, vec2((fi + fract(n) - 4.) / 4. * hlen / uAsp, sin(ang) * hR * .07), hm);   // sideways smear plus a soft out-of-focus blur
+          o = mix(o, vec2(cos(fi * 2.39996), sin(fi * 2.39996)) * sqrt((fi + .5) / 8.) * .42 * pg, pm);   // each block is the average of what it covers
           col.r += texture2D(tScene, uv + o + ca).r;
           col.g += texture2D(tScene, uv + o).g;
           col.b += texture2D(tScene, uv + o - ca).b;
@@ -150,6 +158,7 @@ const post = (() => {
   return {
     head(u, v, r) { fin.uniforms.uHead.value.set(u, v, r); },
     peek(p, y) { fin.uniforms.uPeek.value.set(p, y); },
+    mode(v) { fin.uniforms.uMode.value = v; },
     ripple(x, y) { if (!reduce) rip = { u: x / innerWidth, v: 1 - y / innerHeight }; },
     move(x, y) { const u = x / innerWidth, v = 1 - y / innerHeight; acc.x += u - last.x; acc.y += v - last.y; last.set(u, v); sim.uniforms.uMouse.value.set(u, v); },
     size(w, h, dpr) {
@@ -294,8 +303,8 @@ const meMat = new THREE.ShaderMaterial({
 });
 /* the censor mask: a flat sheet of black-and-white pixels that floats in front of my face, always facing you.
    It glitches (rows slip, pixels reshuffle) and falls apart when I turn my back. */
-const FACE_FX = { mode: new URLSearchParams(location.search).get('face') === 'pixels' ? 'pixels' : 'smear' };   // press F to swap and compare
-addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') FACE_FX.mode = FACE_FX.mode === 'pixels' ? 'smear' : 'pixels'; });
+const FACE_FX = { mode: ({ smear: 'smear', pixels: 'pixels' })[new URLSearchParams(location.search).get('face')] || 'mosaic' };   // mosaic = classic pixelation; press F to cycle and compare
+addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') FACE_FX.mode = ({ mosaic: 'smear', smear: 'pixels', pixels: 'mosaic' })[FACE_FX.mode]; });
 const maskU = { uT: { value: 0 }, uVis: { value: 1 } };
 const mask = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderMaterial({
   uniforms: maskU, fog: false, side: THREE.DoubleSide,
@@ -725,7 +734,8 @@ function frame() {
     mask.scale.set(ks * (0.62 + 0.38 * THREE.MathUtils.clamp(facing, 0, 1)), ks, 1);
     maskU.uT.value = t; maskU.uVis.value = THREE.MathUtils.smoothstep(facing, -0.5, 0.0);
     mask.visible = FACE_FX.mode === 'pixels' && maskU.uVis.value > 0.02;
-    if (FACE_FX.mode === 'smear' && S.sel < 0 && S.meIn > 0.5) {         // the other look: smear the whole head in the final pass
+    post.mode(FACE_FX.mode === 'mosaic' ? 1 : 0);
+    if (FACE_FX.mode !== 'pixels' && S.sel < 0 && S.meIn > 0.5) {         // the other look: smear the whole head in the final pass
       headP.set(-0.01, 0.83, 0.1).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.2 * me.scale.y;
       headP.project(camera); headQ.project(camera);
       post.head(headP.x * 0.5 + 0.5, headP.y * 0.5 + 0.5, headP.z < 1 ? Math.abs(headQ.y - headP.y) * 0.5 : 0);
@@ -983,7 +993,7 @@ function openProject(i) {
   const cs = $('#sCase'); cs.hidden = !p.case;                     // the long version, for the projects that have one
   if (p.case) cs.innerHTML = `<p class="caseTag"><i>${esc(tx('the long version'))}</i></p><dl class="caseFacts">${p.case.facts.map(f => `<div><dt>${esc(tx(f[0]))}</dt><dd>${esc(tx(f[1]))}</dd></div>`).join('')}</dl><div class="caseGrid">${p.case.blocks.map(b => `<article><h3>${esc(tx(b[0]))}</h3><p>${esc(tx(b[1]))}</p></article>`).join('')}</div>`;
   history.replaceState(null, '', '#' + p.id);                       // every project has its own address
-  $('#sHi').href = 'mailto:marianogbarraza@gmail.com?subject=' + encodeURIComponent('About ' + p.name); $('#sCopy').textContent = tx('Copy link');
+  $('#sMail').textContent = MAIL; $('#sCopy').textContent = tx('Copy link');
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
   accentOf(p, a => {                                              // every project is lit in its own colour, taken from its cover
     if (S.sel !== i) return;
@@ -1025,6 +1035,8 @@ function openFromHash() {
   openProject(i);
 }
 addEventListener('hashchange', openFromHash);
+const MAIL = 'marianogbarraza@gmail.com';
+$('#sMail').onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(MAIL).then(() => { $('#sMail').textContent = tx('Copied!'); setTimeout(() => { $('#sMail').textContent = MAIL; }, 1600); }, () => {}); };
 $$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); closeAll(); }));
 $$('[data-open]').forEach(b => b.addEventListener('click', () => togglePanel(b.dataset.open)));
 addEventListener('keydown', e => {
@@ -1190,7 +1202,7 @@ const langBtn = $('#lang');
 function applyLang(rerender) {
   document.documentElement.lang = LANG;
   langBtn.textContent = LANG === 'es' ? 'EN' : 'ES'; langBtn.setAttribute('aria-label', LANG === 'es' ? 'Switch to English' : 'Cambiar a español');
-  const skip = 'script,style,noscript,svg,.blob,#pile,#index,#inGhost,#sStory,#sMeta,#sCase,#sImg,#sCopy,#sCount,#zoomN,#hint,#clock,#clients,#tip,.bubble,#lang,#sound,#inItem,#pct';
+  const skip = 'script,style,noscript,svg,.blob,#pile,#index,#inGhost,#sStory,#sMeta,#sCase,#sImg,#sCopy,#sMail,#sCount,#zoomN,#hint,#clock,#clients,#tip,.bubble,#lang,#sound,#inItem,#pct';
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.parentElement || n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   for (let n; (n = w.nextNode());) {                              // the fixed copy: every text node remembers its English
     const src = n.__en === undefined ? (n.__en = n.nodeValue) : n.__en, k = src.trim();

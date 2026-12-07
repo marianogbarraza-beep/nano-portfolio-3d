@@ -426,3 +426,7 @@ body.loading .wallTag,body.sheet-open .wallTag,body[data-mode=wall] .wallTag{opa
 .inSkip{position:absolute;left:0;right:0;bottom:26px;margin:0;text-align:center;font:400 10px/1 var(--mono);letter-spacing:.06em;color:var(--mute)}
 .case,.caseGrid p,.caseTag i{text-transform:none}
 .case{max-width:100%;box-sizing:border-box}
+.stBye a{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border:1px solid var(--ink);color:var(--ink);text-decoration:none}
+.stBye a:hover{background:var(--ink);color:var(--paper)}
+.stBye #sMail{text-transform:none;background:var(--ink);color:var(--paper);user-select:text}
+.stBye #sMail:hover{background:var(--accT);border-color:var(--accT)}
