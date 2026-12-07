@@ -222,14 +222,15 @@ tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needs
 const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
 const headP = new THREE.Vector3(), headQ = new THREE.Vector3();
 const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
-const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 } };
+const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.0185, 0.1) } };   // face centre x, y, pixel size, front z
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
-    void main(){ vUv = uv; vN = normalize(normalMatrix * normal);
+    varying vec3 vP, vNo;
+    void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vP = position; vNo = normal;
       float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * .45; p.y += max(p.y - .64, 0.) * .45 * k;   // big head, on purpose
       vec4 mv = modelViewMatrix * vec4(p, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; varying vec2 vUv; varying vec3 vN, vV;
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
     void main(){
@@ -250,6 +251,15 @@ const meMat = new THREE.ShaderMaterial({
       col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16;                // grain, 12 fps like the room
       float rim = pow(1. - max(dot(n, vV), 0.), 2.6);
       col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
+      // the face is a mosaic on purpose: flat square pixels that keep reshuffling and crumble at the edge
+      vec2 fp = vec2(atan(vP.x - uFace.x, vP.z - uFace.w) * .105, vP.y);            // unrolled around the head, so the pixels stay square from any side
+      vec2 fcell = floor(fp / uFace.z), fcc = (fcell + .5) * uFace.z;
+      float fe = length((fcc - vec2(0., uFace.y)) / (uFace.z * vec2(5.6, 7.2)));
+      float tick = floor(uT * 5. + hash(fcell) * 9.);
+      float fh = hash(fcell * 1.7 + tick * .37), fedge = hash(fcell + floor(uT * 2.5 + hash(fcell.yx) * 5.) * 3.1);
+      float fm = step(fe, .72 + fedge * .62) * step(uFace.w, vP.z) * step(.6, vP.y);
+      vec3 px = fh < .3 ? vec3(.9, .7, .56) : fh < .52 ? vec3(.62, .43, .32) : fh < .7 ? vec3(.95, .93, .9) : fh < .88 ? vec3(.09, .08, .1) : fh < .95 ? vec3(1., .9, 0.) : vec3(.05, .18, .84);
+      col = mix(col, px, fm);
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
@@ -574,7 +584,7 @@ function frame() {
   S.blur += (((openPanel ? 5 : S.sel >= 0 ? 9 : 0) + (1 - e) * 18) - S.blur) * (1 - Math.exp(-5 * dt));
   skyMat.uniforms.uT.value = t; skyMat.uniforms.uTh.value = S.th; skyMat.uniforms.uMouse.value.set(S.px, -S.py);
   sky.position.copy(camera.position);
-  if (me.visible && S.sel < 0) {                       // where my head is on screen, for the mosaic
+  if (false) {                                          // screen-space box mosaic, replaced by the one on the face itself
     me.updateMatrixWorld();
     headP.set(0, 0.89, 0.02).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.52 * me.scale.y / ME_SCALE;
     headP.project(camera); headQ.project(camera);
