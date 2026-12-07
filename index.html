@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Covered+By+Your+Grace&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=47">
 <script>addEventListener("error",function(e){var p=document.querySelector(".introLine");if(p&&document.body.classList.contains("loading"))p.textContent="could not load: "+(e.message||(e.target&&(e.target.src||e.target.href))||"unknown error")},true)</script>
 </head>
 <body class="loading">
@@ -43,6 +43,7 @@
     <p class="inItem" id="inItem">&nbsp;</p>
     <i class="inBar" hidden><i id="bar"></i></i>
   </div>
+  <p class="inSkip">click to skip</p>
 </div>
 
 <header class="hud top">
@@ -53,6 +54,7 @@
     <button data-open="about">About</button>
     <button data-open="contact">Contact</button>
     <button id="theme" class="themeBtn themeIco" aria-pressed="false" aria-label="Switch to dark mode"><svg class="iMoon" viewBox="0 0 100 100" aria-hidden="true"><path d="M62 4A46 46 0 1 0 96 62A36 36 0 0 1 62 4Z"/></svg><svg class="iSun" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 28a22 22 0 1 0 0 44a22 22 0 1 0 0-44Z M46 2h8v18h-8Z M46 80h8v18h-8Z M2 46h18v8H2Z M80 46h18v8H80Z M14 20l6-6l12 12l-6 6Z M68 74l6-6l12 12l-6 6Z M80 14l6 6l-12 12l-6-6Z M26 68l6 6l-12 12l-6-6Z"/></svg></button>
+    <button id="lang" class="themeBtn" aria-label="Cambiar a español">ES</button>
     <button id="sound" class="themeBtn" aria-pressed="false">Sound</button>
   </nav>
 </header>
@@ -79,7 +81,6 @@
   <div class="modes" role="group" aria-label="Layout">
     <button data-mode="orbit" class="on">Orbit</button>
     <button data-mode="wall">Wall</button>
-    <button data-mode="drift">Drift</button>
   </div>
 </footer>
 
@@ -114,6 +115,7 @@
         <a class="cta" id="sLink" target="_blank" rel="noopener">Full project on Behance ↗</a>
       </div>
     </div>
+    <section class="case" id="sCase" hidden></section>
     <div class="pile" id="pile"></div>
     <div class="stBye"><i>liked this one?</i><a class="cta" id="sHi" href="mailto:marianogbarraza@gmail.com">Say hi ↗</a><button type="button" id="sCopy">Copy link</button></div>
     <button class="stNext" id="sNextBig"><span>Next project</span><b id="sNextName"></b><img id="sNextImg" alt="" draggable="false"></button>
@@ -184,10 +186,12 @@
 
 <noscript><p style="padding:2rem;font-family:monospace">This portfolio needs JavaScript and WebGL. Work lives at behance.net/marianogbarraza</p></noscript>
 
-<script src="data.js?v=43"></script>
-<script src="photos.js?v=43"></script>
+<script src="data.js?v=47"></script>
+<script src="photos.js?v=47"></script>
+<script src="cases.js?v=47"></script>
+<script src="es.js?v=47"></script>
 <script>if(location.protocol==="file:")document.write('<script src="assets.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="main.js?v=43"></script>
+<script src="main.js?v=47"></script>
 </body>
 </html>

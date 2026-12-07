@@ -3,6 +3,9 @@ const THREE = window.THREE;
 
 const P = window.NANO.projects;
 const N = P.length;
+const ES = window.NANO_ES || {}; let LANG = 'en';
+try { if (localStorage.getItem('nano.lang') === 'es') LANG = 'es'; } catch (_) {}
+const tx = s => (LANG === 'es' && ES[s]) || s;          // the same line in Spanish, when there is one
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -645,6 +648,9 @@ function frame() {
     // the CD lies down and becomes the turntable under my feet
     cdTilt.rotation.set(-1.34 + S.py * 0.12, 0, 0);
     cdTilt.position.set(0, ME_Y - ME_H / 2 * ME_SCALE - 0.02, me.position.z);
+    S.jel = (S.jel || 0) * 0.95; const jw = 1 + Math.sin(t * 28) * 0.25 * S.jel;      // it wobbles when you poke it
+    jello.visible = !!jello.userData.ok && S.meIn > 0.9;
+    jello.position.set(-1.55, cdTilt.position.y + 0.33, cdTilt.position.z + 0.85); jello.quaternion.copy(camera.quaternion); jello.scale.set(jw, 2 - jw, 1);
   }
 
   // cards
@@ -746,6 +752,17 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+/* ---------- easter egg: somebody put a stapler in jello ---------- */
+const jello = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ transparent: true, fog: false, depthWrite: false }));
+jello.visible = false; centre.add(jello);
+new THREE.TextureLoader().load('data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 100 100"><ellipse cx="50" cy="87" rx="45" ry="8" fill="#fff" stroke="#121216" stroke-width="3"/><g transform="rotate(-12 50 62)"><rect x="29" y="66" width="44" height="6" rx="2" fill="#121216"/><path d="M29 64L66 51Q75 49 75 57V64Z" fill="#e23b2e" stroke="#121216" stroke-width="2.5" stroke-linejoin="round"/></g><path d="M13 85C13 40 30 21 50 21C70 21 87 40 87 85Z" fill="#ffd21f" fill-opacity=".6" stroke="#121216" stroke-width="3" stroke-linejoin="round"/><path d="M25 46Q29 33 40 28" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`), t => {
+  t.colorSpace = THREE.SRGBColorSpace; jello.material.map = t; jello.material.needsUpdate = true; jello.userData.ok = true;
+});
+function pokeJello() {
+  S.jel = 1; say(['Jim.', 'My stapler.', 'In jello. Again.']);
+  $('b', tip).textContent = 'identity theft'; $('span', tip).textContent = 'is not a joke, Jim';
+}
+
 /* ---------- pointer ---------- */
 const tip = $('#tip');
 let dragging = false, down = null, moved = 0;
@@ -755,6 +772,7 @@ function pick(x, y) {
   const hit = ray.intersectObjects(hitMeshes, false).find(h => match(P[h.object.userData.i]));
   if (hit && hit.uv) { S.hu = hit.uv.x; S.hv = hit.uv.y; }
   if (hit) return hit.object.userData.i;
+  if (jello.visible && ray.intersectObject(jello, false)[0]) return -3;       // the easter egg
   const f = face.visible && ray.intersectObject(face, false)[0];
   return f && f.uv && Math.hypot(f.uv.x - 0.5, f.uv.y - 0.5) < 0.42 ? -2 : -1;      // -2 = Nano himself
 }
@@ -777,12 +795,13 @@ function setHover(i, x, y) {
   if (i !== S.hover) {
     S.hover = i;
     clearTimeout(hovT); if (i >= 0) hovT = setTimeout(() => { if (S.hover === i) say(hoverLine(P[i])); }, 450);
-    canvas.classList.toggle('hot', i >= 0 || i === -2);
-    tip.classList.toggle('on', i >= 0 || i === -2);
-    if (i === -2) { $('b', tip).textContent = 'that’s me'; $('span', tip).textContent = 'click, I dare you'; }
-    if (i >= 0) { $('b', tip).textContent = P[i].name; $('span', tip).textContent = `${P[i].client} · ${P[i].year} — open`; }
+    canvas.classList.toggle('hot', i >= 0 || i <= -2);
+    tip.classList.toggle('on', i >= 0 || i <= -2);
+    if (i === -2) { $('b', tip).textContent = tx('that’s me'); $('span', tip).textContent = tx('click, I dare you'); }
+    if (i === -3) { $('b', tip).textContent = 'wait.'; $('span', tip).textContent = 'is that a stapler?'; }
+    if (i >= 0) { $('b', tip).textContent = P[i].name; $('span', tip).textContent = `${P[i].client} · ${P[i].year} — ${tx('open')}`; }
   }
-  if (i >= 0 || i === -2) tip.style.transform = `translate(${Math.min(x + 16, innerWidth - tip.offsetWidth - 8)}px,${y + 18}px)`;
+  if (i >= 0 || i <= -2) tip.style.transform = `translate(${Math.min(x + 16, innerWidth - tip.offsetWidth - 8)}px,${y + 18}px)`;
 }
 canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; moved = 0; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
@@ -801,7 +820,7 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', e => {
   if (!dragging && moved <= 6) {
     const i = pick(e.clientX, e.clientY);
-    if (i >= 0 && i !== S.sel) openProject(i); else if (S.sel >= 0 || openPanel) closeAll(); else if (i === -2) pokeFace(e.clientX, e.clientY);
+    if (i >= 0 && i !== S.sel) openProject(i); else if (S.sel >= 0 || openPanel) closeAll(); else if (i === -2) pokeFace(e.clientX, e.clientY); else if (i === -3) pokeJello();
   }
   down = null; dragging = false; canvas.classList.remove('drag');
 });
@@ -811,6 +830,7 @@ addEventListener('wheel', e => {
   S.vel += THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.012; hideHint();
 }, { passive: true });
 const hint = $('#hint');
+const setHint = () => { hint.textContent = tx(S.mode === 'wall' ? 'scroll or drag to browse · click a piece to open it' : 'scroll or drag to spin · click a piece to open it'); };
 function hideHint() { hint.classList.add('gone'); }
 
 /* ---------- sheets ---------- */
@@ -835,21 +855,21 @@ window.imgReady = el => {
   // when a size doesn't exist Behance answers with a blank 1400×500 card instead of an error: treat it as one
   if (el.naturalWidth === 1400 && el.naturalHeight === 500 && /behance\.net\/project_modules\/(1400_webp|max_1200_webp)\//.test(el.src)) return imgFallback(el);
   const fig = el.closest('.pc'); if (fig && el.naturalWidth) fig.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); };
-const countPrints = () => { $('#sImg').textContent = `${wall.figs.length} ${wall.figs.length === 1 ? 'piece' : 'pieces'}`; };
+const countPrints = () => { $('#sImg').textContent = `${wall.figs.length} ${wall.figs.length === 1 ? tx('piece') : tx('pieces')}`; };
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { root: scrollEl, rootMargin: '0px 0px -8% 0px' });
 // the gaps beside a lone print get a line about the project, set like the titles
 function sayings(p) {
-  const first = t => t ? t.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, '') : '';
-  const role = (p.role || '').split(' · '), out = [];
-  if (p.group === 'photo') out.push(['a', 'Photo series', p.year], ['shot by', 'Nano', role[1] || null]);
-  else out.push(['made for', p.client, p.year]);
-  if (role[0]) out.push(['my part', role[0], p.group === 'photo' ? null : role[1] || null]);
-  out.push(['this is', p.name, p.year]);
+  const role = tx(p.role || '').split(' · '), out = [];
+  if (p.group === 'photo') out.push([tx('a'), tx('Photo series'), p.year], [tx('shot by'), 'Nano', role[1] || null]);
+  else out.push([tx('made for'), p.client, p.year]);
+  if (role[0]) out.push([tx('my part'), role[0], p.group === 'photo' ? null : role[1] || null]);
+  out.push([tx('this is'), p.name, p.year]);
   return out;
 }
 function buildWall(p) {
   let html = '', n = 0, r = 0, si = 0;
-  const says = sayings(p), bands = [p.name, p.client + ' ' + p.year, (p.role || p.name).split(' · ')[0]];   // giant words that slide past behind the prints as you scroll
+  const be = p.images.length > 6 ? 4 : 2;                                // long galleries get half the giant words, so the prints can breathe
+  const says = sayings(p), bands = [p.name, tx(p.client) + ' ' + p.year, tx(p.role || p.name).split(' · ')[0]];   // giant words that slide past behind the prints as you scroll
   while (n < p.images.length) {
     const k = Math.min(ROWS[r % ROWS.length], p.images.length - n);
     let figs = '';
@@ -862,7 +882,7 @@ function buildWall(p) {
       si++; figs = r % 3 === 0 ? figs + say : say + figs;
     }
     html += `<div class="row n${k} a${r % 3}">${figs}</div>`; r++;
-    if (r % 2 === 1 && n < p.images.length) { const w = bands[(r >> 1) % bands.length]; html += `<div class="band" data-dir="${(r >> 1) % 2 ? 1 : -1}" aria-hidden="true"><p class="blob">${(blobHTML(w) + iconOf(p)).repeat(4)}</p></div>`; }
+    if (r % be === 1 && n < p.images.length) { const w = bands[Math.floor(r / be) % bands.length]; html += `<div class="band" data-dir="${Math.floor(r / be) % 2 ? 1 : -1}" aria-hidden="true"><p class="blob">${(blobHTML(w) + iconOf(p)).repeat(4)}</p></div>`; }
   }
   pileEl.innerHTML = html;
   $$('[data-say]', pileEl).forEach(b => blobText(b, b.dataset.say, iconOf(p)));
@@ -958,10 +978,12 @@ function openProject(i) {
   const p = P[i];
   $('#sCount').textContent = `${String(i + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}`;
   blobText($('#sTitle'), p.name, iconOf(p));
-  $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
-  $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
+  $('#sMeta').innerHTML = `<span>${esc(tx(p.client))}</span><span>${esc(p.year)}</span><span>${esc(tx(p.role))}</span>`;
+  $('#sStory').innerHTML = `<div><dt>${tx('Context')}</dt><dd>${esc(tx(p.context))}</dd></div><div><dt>${tx('What I did')}</dt><dd>${esc(tx(p.did))}</dd></div><div><dt>${tx('Why it works')}</dt><dd>${esc(tx(p.why))}</dd></div>`;
+  const cs = $('#sCase'); cs.hidden = !p.case;                     // the long version, for the projects that have one
+  if (p.case) cs.innerHTML = `<p class="caseTag"><i>${esc(tx('the long version'))}</i></p><dl class="caseFacts">${p.case.facts.map(f => `<div><dt>${esc(tx(f[0]))}</dt><dd>${esc(tx(f[1]))}</dd></div>`).join('')}</dl><div class="caseGrid">${p.case.blocks.map(b => `<article><h3>${esc(tx(b[0]))}</h3><p>${esc(tx(b[1]))}</p></article>`).join('')}</div>`;
   history.replaceState(null, '', '#' + p.id);                       // every project has its own address
-  $('#sHi').href = 'mailto:marianogbarraza@gmail.com?subject=' + encodeURIComponent('About ' + p.name); $('#sCopy').textContent = 'Copy link';
+  $('#sHi').href = 'mailto:marianogbarraza@gmail.com?subject=' + encodeURIComponent('About ' + p.name); $('#sCopy').textContent = tx('Copy link');
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
   accentOf(p, a => {                                              // every project is lit in its own colour, taken from its cover
     if (S.sel !== i) return;
@@ -994,7 +1016,7 @@ const step = d => { let i = S.sel; do { i = mod(i + d, N); } while (!match(P[i])
 $('#sPrev').onclick = () => step(-1);
 $('#sNext').onclick = () => step(1);
 $('#sNextBig').onclick = () => step(1);
-$('#sCopy').onclick = e => { const done = () => { e.currentTarget.textContent = 'Copied!'; }; navigator.clipboard ? navigator.clipboard.writeText(location.href).then(done, () => {}) : 0; };
+$('#sCopy').onclick = e => { const done = () => { $('#sCopy').textContent = tx('Copied!'); }; navigator.clipboard ? navigator.clipboard.writeText(location.href).then(done, () => {}) : 0; };
 function openFromHash() {
   const i = P.findIndex(p => p.id === decodeURIComponent(location.hash.slice(1)));
   if (i < 0) { if (S.sel >= 0 && !location.hash) closeAll(); return; }
@@ -1024,7 +1046,7 @@ $$('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = 
 $$('[data-mode]').forEach(b => b.addEventListener('click', () => {
   S.mode = b.dataset.mode; S.vel = 0; document.body.dataset.mode = S.mode;
   $$('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
-  hint.textContent = S.mode === 'wall' ? 'scroll or drag to browse · click a piece to open it' : 'scroll or drag to spin · click a piece to open it';
+  setHint();
 }));
 
 /* ---------- theme ---------- */
@@ -1110,7 +1132,8 @@ setInterval(() => { cl.classList.add('out'); setTimeout(() => { cl.textContent =
 
 /* ---------- intro ---------- */
 const pct = $('#pct'), intro = $('#intro'), t0 = performance.now();
-let shown = 0;
+let shown = 0, skipLoad = false;
+intro.addEventListener('click', () => { skipLoad = true; });
 const digs = [...pct.children];
 { $('#inGhost').textContent = P.map(p => p.name + (p.client ? ', ' + p.client : '') + ' ' + p.year).join(' / ') + '.'; }
 const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) => { if (d.textContent !== v[i]) d.textContent = v[i]; }); };
@@ -1127,7 +1150,7 @@ const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) 
     });
   }
   $('#bar').style.transform = 'scaleX(' + shown + ')'; $('#inItem').textContent = P[Math.min(N - 1, Math.floor(shown * N))].name;
-  if (shown > 0.995 || performance.now() - t0 > 5000) {
+  if (shown > 0.995 || skipLoad || performance.now() - t0 > 5000) {
     setNum(100);
     intro.classList.add('done'); S.started = true; loadSlides();
     if (location.hash.length > 1) setTimeout(openFromHash, reduce ? 0 : 1500);
@@ -1161,3 +1184,21 @@ requestAnimationFrame(frame);
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   wipe.onclick = () => { if (cx) cx.clearRect(0, 0, cv.width, cv.height); wipe.hidden = true; };
 }
+
+/* ---------- language: English by default, Spanish one click away ---------- */
+const langBtn = $('#lang');
+function applyLang(rerender) {
+  document.documentElement.lang = LANG;
+  langBtn.textContent = LANG === 'es' ? 'EN' : 'ES'; langBtn.setAttribute('aria-label', LANG === 'es' ? 'Switch to English' : 'Cambiar a español');
+  const skip = 'script,style,noscript,svg,.blob,#pile,#index,#inGhost,#sStory,#sMeta,#sCase,#sImg,#sCopy,#sCount,#zoomN,#hint,#clock,#clients,#tip,.bubble,#lang,#sound,#inItem,#pct';
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.parentElement || n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n; (n = w.nextNode());) {                              // the fixed copy: every text node remembers its English
+    const src = n.__en === undefined ? (n.__en = n.nodeValue) : n.__en, k = src.trim();
+    n.nodeValue = LANG === 'es' && k.length > 2 && ES[k] ? src.replace(k, ES[k]) : src;      // never single letters: the lettering is made of them
+  }
+  setHint();
+  if (rerender && S.sel >= 0) { const y = scrollEl.scrollTop; openProject(S.sel); scrollEl.scrollTop = y; }
+}
+langBtn.onclick = () => { LANG = LANG === 'es' ? 'en' : 'es'; try { localStorage.setItem('nano.lang', LANG); } catch (_) {} applyLang(true); };
+lineI = -1; setLines(randomLine());                              // a different opening line every visit
+applyLang(false);
