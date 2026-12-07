@@ -35,17 +35,19 @@ const post = (() => {
   const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
   const sim = new THREE.ShaderMaterial({
     depthTest: false, vertexShader: vs,
-    uniforms: { tPrev: { value: null }, uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uVel: { value: new THREE.Vector2() }, uAspect: { value: 1 } },
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tPrev; uniform vec2 uMouse, uVel; uniform float uAspect;
+    uniforms: { tPrev: { value: null }, uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uVel: { value: new THREE.Vector2() }, uMe: { value: new THREE.Vector2(0.5, 0.5) }, uMeVel: { value: new THREE.Vector2() }, uAspect: { value: 1 } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tPrev; uniform vec2 uMouse, uVel, uMe, uMeVel; uniform float uAspect;
       void main(){
         float px = 1. / 256.;
         vec2 q = vUv - texture2D(tPrev, vUv).xy * .014;          // the smoke carries itself along
         vec3 p = texture2D(tPrev, q).xyz * .4 + .15 * (texture2D(tPrev, q + vec2(px, 0.)).xyz + texture2D(tPrev, q - vec2(px, 0.)).xyz + texture2D(tPrev, q + vec2(0., px)).xyz + texture2D(tPrev, q - vec2(0., px)).xyz);
         vec2 d = vUv - uMouse; d.x *= uAspect;
         float g = exp(-dot(d, d) / .0065);
-        vec2 v = p.xy * .968 + uVel * g;
+        vec2 d2 = vUv - uMe; d2.x *= uAspect; d2.y *= .3;          // a tall splat the size of my body: turning me leaves a wake too
+        float g2 = exp(-dot(d2, d2) / .0045);
+        vec2 v = p.xy * .968 + uVel * g + uMeVel * g2;
         float l = length(v); if (l > 1.) v /= l;
-        gl_FragColor = vec4(v, min(p.z * .976 + length(uVel) * g * 1.1, 1.1), 1.);   // z = ink left behind
+        gl_FragColor = vec4(v, min(p.z * .976 + length(uVel) * g * 1.1 + length(uMeVel) * g2 * .8, 1.1), 1.);   // z = ink left behind
       }`,
   });
   // bloom (dark mode): bright pass at quarter size, then two rounds of separable blur
@@ -159,6 +161,7 @@ const post = (() => {
     head(u, v, r) { fin.uniforms.uHead.value.set(u, v, r); },
     peek(p, y) { fin.uniforms.uPeek.value.set(p, y); },
     mode(v) { fin.uniforms.uMode.value = v; },
+    spin(u, v, vx) { sim.uniforms.uMe.value.set(u, v); sim.uniforms.uMeVel.value.set(reduce ? 0 : vx, 0); },
     ripple(x, y) { if (!reduce) rip = { u: x / innerWidth, v: 1 - y / innerHeight }; },
     move(x, y) { const u = x / innerWidth, v = 1 - y / innerHeight; acc.x += u - last.x; acc.y += v - last.y; last.set(u, v); sim.uniforms.uMouse.value.set(u, v); },
     size(w, h, dpr) {
@@ -297,8 +300,10 @@ const meMat = new THREE.ShaderMaterial({
       float gA = gh(gp), gB = gh(gp + 191.7);
       float gsh = smoothstep(.8, .16, d), ghi = smoothstep(.76, 1., d);
       vec3 gcol = mix(vec3(dot(c0, vec3(.299, .587, .114))), c0, 1.2);
-      gcol = mix(gcol, mix(vec3(.05, .06, .2), vec3(.02, .02, .09), uTh), step(gA, gsh * gsh * .88));
-      gcol = mix(gcol, mix(gcol, vec3(1., .98, .93), .6), step(gB, ghi * .3));
+      float gF = gh(floor(gl_FragCoord.xy / 3.6) + 71.3) + step(.42, length(fract(gl_FragCoord.xy / 3.6) - .5));   // a few fat round specks, like spatter from the can
+      float gcov = max(smoothstep(0., .34, gsh * gsh * 1.05 - gA) * .8, step(gF, gsh * gsh * .2) * .9);      // sprayed, not stamped: the mist fades in instead of flipping pixel by pixel
+      gcol = mix(gcol, mix(vec3(.05, .16, .78), vec3(.02, .02, .1), uTh), gcov);
+      gcol = mix(gcol, vec3(1., .98, .93), smoothstep(0., .3, ghi * .34 - gB) * .55);
       gcol += mix(vec3(1., .9, 0.) * .2, vec3(.35, .55, 1.) * .9, uTh) * rim * step(gA, rim * 1.4);
       col = mix(col, gcol, uLook);
       // the face is a mosaic on purpose: flat square pixels that keep reshuffling and crumble at the edge
@@ -338,9 +343,10 @@ const mask = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderM
     }`,
 }));
 mask.visible = false; mask.renderOrder = 3; scene.add(mask);
+const meGhosts = [], yAxis = new THREE.Vector3(0, 1, 0);
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
-  vertexShader: 'void main(){ float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * .009, 1.); }',
+  vertexShader: 'uniform float uT; void main(){ vec3 p = position; float w = .011 + .006 * sin(p.y * 21. + p.x * 13. + floor(uT * 5.) * 2.1) + .003 * sin(p.y * 67. + p.z * 31.); gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * w, 1.); }',   // drawn with a marker: the line swells, thins and is redrawn a few times a second
   fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
@@ -363,6 +369,7 @@ if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayB
   new THREE.TextureLoader().load('img/me.jpg', t => {
     t.flipY = false; t.needsUpdate = true; meU.uMap.value = t;
     me.add(new THREE.Mesh(g, meLine), new THREE.Mesh(g, meMat));
+    [0x0c2fd6, 0xf0401c, 0xffe600].forEach((c, k) => { const gm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false })); gm.visible = false; gm.raycast = () => {}; gm.renderOrder = -1 - k; meGhosts.push(gm); me.add(gm); });
     me.visible = true; face.material.opacity = 0;     // the flat face becomes the click target only
   });
 }).catch(() => {});
@@ -754,6 +761,15 @@ function frame() {
     if (bubble.dataset.side !== (bLeft ? 'l' : 'r')) bubble.dataset.side = bLeft ? 'l' : 'r';
     bubble.style.transform = `translate(${(bx + (bLeft ? -8 : 8)).toFixed(1)}px,${(by - 4).toFixed(1)}px) translate(${bLeft ? '-100%' : '0'},-100%)`;
     bubble.style.opacity = (THREE.MathUtils.smoothstep(facing, 0.05, 0.45) * (S.meIn > 0.9 && !bubOff ? 1 : 0)).toFixed(2);
+    // turn me by hand and my outline lags behind in three flat colours, each a little later than the last; my own slow turn leaves nothing
+    const dry = S.ry0 === undefined ? 0 : ry - S.ry0 - 0.45 * (t - S.rt0); S.ry0 = ry; S.rt0 = t;
+    S.lag = THREE.MathUtils.clamp((S.lag || 0) * Math.exp(-7 * dt) + (reduce ? 0 : dry), -0.5, 0.5);
+    const la = Math.min(Math.abs(S.lag) * 5, 1);
+    tr.set(1, 0, 0).applyQuaternion(camera.quaternion); tp.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    meGhosts.forEach((gm, k) => {                       // flat copies of my shape, slid sideways behind me: only what pokes past my outline shows
+      gm.visible = la > 0.03 && S.sel < 0; gm.material.opacity = la * [0.55, 0.38, 0.22][k];
+      gm.position.copy(tr).multiplyScalar(-S.lag * 0.7 * (k + 1)).addScaledVector(tp, 0.35 + k * 0.05).applyAxisAngle(yAxis, -ry).divideScalar(me.scale.y || 1);
+    });
     mask.position.copy(headP).addScaledVector(headQ, 0.32);
     mask.quaternion.copy(camera.quaternion);
     const ks = me.scale.y / ME_SCALE;
@@ -1289,6 +1305,7 @@ const langBtn = $('#lang');
 function applyLang(rerender) {
   document.documentElement.lang = LANG;
   langBtn.textContent = LANG === 'es' ? 'EN' : 'ES'; langBtn.setAttribute('aria-label', LANG === 'es' ? 'Switch to English' : 'Cambiar a español');
+  document.querySelectorAll('[data-blob]').forEach(el => blobText(el, tx(el.dataset.blob)));
   const skip = 'script,style,noscript,svg,.blob,#pile,#index,#inGhost,#sStory,#sMeta,#sCase,#sImg,#sCopy,#sMail,#sCount,#zoomN,#hint,#clock,#clients,#tip,.bubble,#lang,#sound,#inItem,#pct';
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.parentElement || n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   for (let n; (n = w.nextNode());) {                              // the fixed copy: every text node remembers its English

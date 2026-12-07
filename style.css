@@ -52,7 +52,8 @@ body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacit
 .top nav button:hover::after{transform:scaleX(1);transform-origin:left}
 
 .statement{left:var(--pad);bottom:calc(var(--pad) + 44px);max-width:min(430px,44vw);pointer-events:none}
-.statement h1{display:grid;justify-items:start;font:400 clamp(11px,1vw,14px)/1 var(--sans);text-transform:none;width:max-content;transform:rotate(-4deg);transform-origin:left bottom;margin-bottom:30px;--hw:clamp(58px,7vw,116px)}
+.statement h1{display:grid;justify-items:start;font:400 clamp(10px,min(1vw,1.9vh),14px)/1 var(--sans);text-transform:none;width:max-content;transform:rotate(-4deg);transform-origin:left bottom;margin-bottom:clamp(14px,3vh,30px);--hw:clamp(46px,min(5.6vw,11vh),116px)}
+@media (max-width:760px){.statement h1{--hw:clamp(52px,15.5vw,84px)}}
 /* line 1: who, set small and wide, with a hairline running to the issue number */
 .statement h1 small{display:flex;align-items:center;gap:.8em;width:100%;font:900 1em/1 var(--sans);font-stretch:125%;text-transform:uppercase;color:var(--ink)}
 .statement h1 small::after{content:"";order:1;flex:1;height:1px;background:currentColor;min-width:2em}
@@ -430,3 +431,23 @@ body.loading .wallTag,body.sheet-open .wallTag,body[data-mode=wall] .wallTag{opa
 .stBye a:hover{background:var(--ink);color:var(--paper)}
 .stBye #sMail{text-transform:none;background:var(--ink);color:var(--paper);user-select:text}
 .stBye #sMail:hover{background:var(--accT);border-color:var(--accT)}
+
+/* work and contact get the same marker as the rest: a blob title and a note scribbled next to it */
+.gHead{display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px 16px;margin:10px 0 30px;transform:rotate(-3deg);transform-origin:left}
+.gHead .blob{font-size:clamp(44px,6vw,70px);line-height:.9;color:var(--pop);filter:url(#inkM);letter-spacing:-.05em;padding:4px;text-transform:none}
+.gHead .blob .w{white-space:nowrap;display:inline-block;margin-right:.14em}
+.gNote{font:italic 400 24px/1 'Covered By Your Grace','Segoe Print','Bradley Hand',cursive;color:var(--hot);text-transform:none;transform:rotate(-5deg);margin-bottom:.5em;white-space:nowrap}
+.gHead:hover .w{animation:jig .5s steps(1,end) infinite}.gHead:hover .w:nth-child(2n){animation-name:jig2}
+.gScr{font-size:17px;margin:-22px 0 22px;justify-content:flex-start;transform-origin:left;padding-left:38%}
+#contact h2{font-size:clamp(20px,2.4vw,28px)}
+@media (prefers-reduced-motion:reduce){.gHead .w{animation:none!important}}
+.clients[hidden]{display:none}
+/* under the title, three reading levels: what I am (loudest), who I worked with (quieter), how to reach me */
+.statement h1 i{margin-top:0}
+.statement .who{font-size:13px;margin:0 0 2px}
+.statement .who b{font-weight:700}
+.statement .clients:not(.who){font-size:10px;margin-top:2px}
+.statement .reach{margin-top:14px}
+/* flags keep their white in the dark: a cream body under the stripes, and the lines drawn in dark ink over it */
+.flag .f0{fill:#f7f3e3;stroke:none}
+body.dark .flag .f2{stroke:#121216}
