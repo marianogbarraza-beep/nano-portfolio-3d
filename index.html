@@ -8,13 +8,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=15">
 <script>addEventListener("error",function(e){var p=document.querySelector(".introLine");if(p&&document.body.classList.contains("loading"))p.textContent="could not load: "+(e.message||(e.target&&(e.target.src||e.target.href))||"unknown error")},true)</script>
 </head>
 <body class="loading">
 
 <canvas id="gl" aria-hidden="true"></canvas>
 <div class="grain" aria-hidden="true"></div>
+
+<!-- spray paint for the loading number: a soft cloud with gritty edges and flecks of bare paper -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="spray" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB">
+  <feGaussianBlur id="sprayBlur" in="SourceGraphic" stdDeviation="30" result="b"/>
+  <feTurbulence id="sprayNoise" type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="2" result="n"/>
+  <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  3.6 0 0 0 -0.4" result="g"/>
+  <feComposite in="b" in2="g" operator="in" result="s"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.22" numOctaves="2" seed="11" result="n2"/>
+  <feColorMatrix in="n2" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  16 0 0 0 -11.2" result="dots"/>
+  <feComposite in="s" in2="dots" operator="out"/>
+</filter></svg>
 
 <!-- intro -->
 <div id="intro" aria-hidden="true">
@@ -33,6 +44,7 @@
     <button data-open="about">About</button>
     <button data-open="contact">Contact</button>
     <button id="theme" class="themeBtn" aria-pressed="false">Dark</button>
+    <button id="sound" class="themeBtn" aria-pressed="false">Sound</button>
   </nav>
 </header>
 
@@ -74,17 +86,25 @@
       <button data-close aria-label="Close">Close ✕</button>
     </div>
   </div>
-  <div class="pile" id="pile"></div>
-  <div class="stInfo">
-    <div class="stHead">
-      <p class="stHint"><b id="sImg">1 / 1</b> throw the top print: click, drag or scroll</p>
-      <h2 id="sTitle"></h2>
-      <p class="meta" id="sMeta"></p>
+  <i class="stProg" aria-hidden="true"><i id="sProg"></i></i>
+  <div class="stScroll" id="sScroll" tabindex="-1">
+    <div class="stInfo">
+      <div class="stHead">
+        <p class="stHint"><b id="sImg">1 piece</b> scroll down · click a piece to see it big</p>
+        <h2 id="sTitle"></h2>
+        <p class="meta" id="sMeta"></p>
+      </div>
+      <div class="stSide">
+        <dl class="story" id="sStory"></dl>
+        <a class="cta" id="sLink" target="_blank" rel="noopener">Full project on Behance ↗</a>
+      </div>
     </div>
-    <div class="stSide">
-      <dl class="story" id="sStory"></dl>
-      <a class="cta" id="sLink" target="_blank" rel="noopener">Full project on Behance ↗</a>
-    </div>
+    <div class="pile" id="pile"></div>
+    <button class="stNext" id="sNextBig"><span>Next project</span><b id="sNextName"></b><img id="sNextImg" alt="" draggable="false"></button>
+  </div>
+  <div class="zoom" id="zoom" aria-hidden="true">
+    <img id="zoomImg" alt="" draggable="false">
+    <p><button data-z="-1" aria-label="Previous image">←</button><b id="zoomN">1 / 1</b><button data-z="1" aria-label="Next image">→</button><span>click anywhere to close</span></p>
   </div>
 </section>
 
@@ -99,13 +119,16 @@
   <div class="sheetBar"><span>About</span><button data-close>Close ✕</button></div>
   <div class="sheetBody">
     <h2>From curious creator to full-time designer.</h2>
-    <p class="lead">I’m Mariano, everyone calls me Nano. Senior Visual Designer in Buenos Aires, currently at DEPT® working on Google. Before that, Media.Monks and Accenture. I build campaigns, identities and digital product pages, and I shoot photos when nobody is asking for a deliverable.</p>
+    <div class="abTop">
+      <figure class="abPic"><img src="img/nano.png" alt="Nano Garcia Barraza" width="400" height="400" draggable="false"><figcaption>Nano · Buenos Aires</figcaption></figure>
+      <p class="lead">I’m Mariano, everyone calls me Nano. Senior Visual Designer in Buenos Aires, currently at DEPT® working on Google. Before that, Media.Monks and Accenture. I build campaigns, identities and digital product pages, and I shoot photos when nobody is asking for a deliverable.</p>
+    </div>
     <h3>Experience</h3>
     <ul class="rows">
-      <li><b>DEPT®</b><span>Senior Visual Designer</span><i>Now</i></li>
-      <li><b>Media.Monks</b><span>Senior Digital Designer · Photo Retoucher</span><i>2021–2025</i></li>
-      <li><b>Accenture</b><span>Senior Designer</span><i>2018–2021</i></li>
-      <li><b>SPG</b><span>Designer</span><i>2017–2018</i></li>
+      <li class="top"><b><mark>DEPT®</mark></b><span>Senior Visual Designer<small>Leading visual design for Google Store retail campaigns · Pixel Watch, Pixel Buds and wearables</small></span><i>2026–Now</i></li>
+      <li><b>Media.Monks</b><span>Senior Designer<ol class="steps"><li><em>↑ Promoted</em>Senior Designer<u>2023–2026</u></li><li>Graphic Designer &amp; Photo Retoucher<u>2021–2023</u></li></ol></span><i>2021–2026</i></li>
+      <li><b>Accenture</b><span>Senior Analyst · Design<ol class="steps"><li><em>↑ Promoted</em>MC Delivery Senior Analyst<u>2020–2021</u></li><li>MC Delivery Analyst<u>2018–2020</u></li></ol></span><i>2018–2021</i></li>
+      <li><b>SPG</b><span>Editorial Designer</span><i>2017–2018</i></li>
       <li><b>Fundación Gutenberg</b><span>Designer · Community Manager</span><i>2015–2017</i></li>
     </ul>
     <h3>Education</h3>
@@ -137,10 +160,10 @@
 
 <noscript><p style="padding:2rem;font-family:monospace">This portfolio needs JavaScript and WebGL. Work lives at behance.net/marianogbarraza</p></noscript>
 
-<script src="data.js?v=8"></script>
-<script src="photos.js?v=8"></script>
+<script src="data.js?v=15"></script>
+<script src="photos.js?v=15"></script>
 <script>if(location.protocol==="file:")document.write('<script src="assets.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="main.js?v=8"></script>
+<script src="main.js?v=15"></script>
 </body>
 </html>

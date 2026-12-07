@@ -86,25 +86,46 @@ const post = (() => {
         float wave = sin(front * 46.) * smoothstep(.14, 0., abs(front)) * (1. - age) * (1. - age);
         uv += (rv / (rd + .0001)) * wave * .014; a += abs(wave) * .5;
         // my head is a mosaic on purpose: big square pixels inside a yellow box
-        vec2 hv = (vUv - uHead.xy) * vec2(uAsp, 1.); float hcell = max(uHead.z, .0001) / 4.;
-        float hd = max(abs(hv.x), abs(hv.y)), hm = step(hd, uHead.z) * step(.001, uHead.z);
-        uv = mix(uv, uHead.xy + (floor(hv / hcell) + .5) * hcell / vec2(uAsp, 1.), hm);
-        float hbox = step(uHead.z, hd) * step(hd, uHead.z + hcell * .16) * step(.001, uHead.z);
+        // alt look for my head: a long-exposure smear, band by band (uHead.z = 0 turns it off)
+        vec2 hv = (vUv - uHead.xy) * vec2(uAsp, 1.);
+        // no outline: loose scanlines of uneven length tear sideways, a few at a time, so the face shows between them
+        float hR = max(uHead.z * .5, .0001);                                                 // half a face, not half a head
+        float hy = hv.y / hR + (vnoise(vec2(hv.x / hR * 2.5, uT * .9)) - .5) * .05 + (hash(vUv * 777. + fract(uT)) - .5) * .05;              // lines wobble a little, never ruler-straight
+        float hg = floor(hy / .3), hsub = 1. + floor(pow(hash(vec2(hg, floor(uT * .7))), 1.6) * 9.);   // slabs cut into 1–14 lines: fat bars next to hairlines, recut now and then
+        float hband = hg * 16. + floor(fract(hy / .3) * hsub), htick = floor(uT * 4. + hash(vec2(hband, 3.)) * 4.);
+        float hk = hash(vec2(hband * 7.7, htick));                                           // what this line is doing: smear, blocks, static, burn-out
+        float hburst = step(.82, hash(vec2(floor(uT * 1.6), 7.)));                           // now and then it tears harder
+        float hon = step(hash(vec2(hband * 3.1, htick)), 3.2 - abs(hy) * 2.2);               // solid over the face, gone by the hairline and the chin
+        hon = max(hon, step(abs(hy), 1.05));                                                 // …but never a gap over the face itself
+        float hw = hR * (1.4 + pow(hash(vec2(hband * 5.3, htick)), 3.) * .55);               // ragged sides that stay close to the cheeks
+        float hc = (hash(vec2(hband * 2.3, htick)) - .5) * hR * .3;
+        float hm = hon * smoothstep(hw, hw * .55, abs(hv.x - hc)) * step(.001, uHead.z);     // line ends fade out instead of cutting
+        float hslip = (hash(vec2(hband, htick)) - .5) * hR * (.55 + hburst * .6);            // each line slides its own way
+        hslip += (vnoise(vec2(hband * .37, uT * 1.3)) - .5) * hR * .7;                       // …and keeps drifting between jumps
+        hslip += sign(hslip) * hR * .22;                                                     // always far enough that no feature stays where it was
+        float hlen = hR * (.22 + pow(hash(vec2(hband * 1.7, htick)), 2.) * .5) * (1. - step(.12, hk) * step(hk, .3));  // …and smears, always enough to wipe the features
+        uv.x += hslip * hm / uAsp;
+        float hq = hR * (.1 + hash(vec2(hband, 5.)) * .14) / uAsp;                          // some lines break into chunky blocks instead
+        uv.x = mix(uv.x, floor(uv.x / hq) * hq, hm * step(hk, .3) * step(.12, hk));
         vec2 c = vUv - .5; float edge = smoothstep(.28, .72, length(c));
-        float rad = mix(edge * 6. + a * 7. + uBlur, hcell / uPx.y * .5, hm);   // soft edges + smear under the cursor; in the mosaic, average each block
+        float rad = edge * 6. + a * 7. + uBlur;                    // soft edges + smear under the cursor
         vec2 ca = d * .014 + c * edge * .005;                       // colour split
+        ca.x += hm * hR * .03 / uAsp;                              // glitching lines split into red and blue
         float n = hash(vUv * 913. + fract(uT)) * 6.2832;
         vec3 col = vec3(0.);
         for (int i = 0; i < 8; i++) {
           float fi = float(i), ang = n + fi * 2.39996, r = sqrt((fi + .5) / 8.) * rad;
           vec2 o = vec2(cos(ang), sin(ang)) * r * uPx;
+          o = mix(o, vec2((fi + fract(n) - 4.) / 4. * hlen / uAsp, sin(ang) * hR * .07), hm);   // sideways smear plus a soft out-of-focus blur
           col.r += texture2D(tScene, uv + o + ca).r;
           col.g += texture2D(tScene, uv + o).g;
           col.b += texture2D(tScene, uv + o - ca).b;
         }
         col = col / 8. + texture2D(tBloom, uv).rgb * uBloom * .85;   // glow
-        col = mix(col, floor(col * 6. + .5) / 6., hm);                // fewer colours in the mosaic
-        col = mix(col, vec3(1., .79, 0.), hbox);
+        col = mix(col, vec3(dot(col, vec3(.3, .59, .11))), hm * .25);  // the torn lines lose a little colour
+        float hst = hash(vec2(floor(vUv.x / (uPx.x * 3.)), hband) + floor(uT * 24.));       // tv static, redrawn every frame
+        col = mix(col, vec3(hst), hm * (step(hk, .12) * .22 + .04));                          // a few lines are pure static, the rest carry a trace
+        col += hm * step(.95, hk) * .1;                                                      // and the odd one burns out
         // visible trail: iridescent smoke that hangs where the cursor went
         float ink = texture2D(tTrail, vUv).z; ink = ink * ink * (3. - 2. * min(ink, 1.));
         ink *= .75 + .5 * vnoise(vUv * 5. + uT * .2);
@@ -259,10 +280,34 @@ const meMat = new THREE.ShaderMaterial({
       float fh = hash(fcell * 1.7 + tick * .37), fedge = hash(fcell + floor(uT * 2.5 + hash(fcell.yx) * 5.) * 3.1);
       float fm = step(fe, .96 + fedge * .34) * step(uFace.w, vP.z) * step(.6, vP.y);          // whole face covered, only the rim crumbles
       vec3 px = vec3(fh < .22 ? .86 : fh < .44 ? .66 : fh < .64 ? .42 : fh < .82 ? .2 : .06);   // black and white
-      col = mix(col, px, fm);
+      col = mix(col, px, fm * 0.);                                                          // off: the mosaic now floats in front of the face instead
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
+/* the censor mask: a flat sheet of black-and-white pixels that floats in front of my face, always facing you.
+   It glitches (rows slip, pixels reshuffle) and falls apart when I turn my back. */
+const FACE_FX = { mode: new URLSearchParams(location.search).get('face') === 'pixels' ? 'pixels' : 'smear' };   // press F to swap and compare
+addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') FACE_FX.mode = FACE_FX.mode === 'pixels' ? 'smear' : 'pixels'; });
+const maskU = { uT: { value: 0 }, uVis: { value: 1 } };
+const mask = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderMaterial({
+  uniforms: maskU, fog: false, side: THREE.DoubleSide,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `varying vec2 vUv; uniform float uT, uVis;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main(){
+      vec2 g = vec2(15., 18.);
+      float row = floor(vUv.y * g.y), slip = step(.9, hash(vec2(row, floor(uT * 7.)))) * (hash(vec2(row * 3.1, floor(uT * 7.))) - .5) * 5.;   // glitch: a row slips sideways
+      vec2 cell = floor(vec2(vUv.x * g.x + slip, vUv.y * g.y)), cc = (floor(vUv * g) + .5) / g;
+      float e = length((cc - .5) / vec2(.37, .41));
+      float edge = hash(cell + floor(uT * 2.5 + hash(cell.yx) * 5.) * 3.1);
+      float keep = step(e, .78 + edge * .4) * step(hash(cell * 2.3 + 4.) * .9, uVis - .05);
+      if (keep < .5) discard;
+      float fh = hash(cell * 1.7 + floor(uT * 5. + hash(cell) * 9.) * .37);
+      float tone = fh < .22 ? .84 : fh < .44 ? .64 : fh < .64 ? .4 : fh < .82 ? .19 : .05;
+      gl_FragColor = vec4(pow(vec3(tone), vec3(2.2)), 1.);
+    }`,
+}));
+mask.visible = false; mask.renderOrder = 3; scene.add(mask);
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
   vertexShader: 'void main(){ float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * .009, 1.); }',
@@ -309,6 +354,29 @@ const stars = (() => {
     const m = new THREE.Mesh(geo, mat); scene.add(m);
     return { m, a: (i / 11) * Math.PI * 2 + rnd(), r: 2.7 + rnd() * 4.6, y: (rnd() - 0.5) * 5.4, s: 0.14 + rnd() * 0.24, sp: 0.4 + rnd() * 0.8, spin: 0, off: new THREE.Vector3(), seed: rnd() * 50 };
   });
+})();
+/* a few things I like, floating among the stars: photography, film, games, records, tapes (six things and five stars) */
+(() => {
+  const M = c => new THREE.MeshStandardMaterial({ color: c, metalness: 0.15, roughness: 0.42 });
+  const ink = M(0x1b1b24), blue = M(0x2f43ff), paper = M(0xf1eee6), gold = starMat;
+  const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
+  const cyl = (r, h, m, x = 0, y = 0, z = 0) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); return c; };
+  const grp = (...ms) => { const g = new THREE.Group(); g.add(...ms); return g; };
+  const cam = grp(box(1.7, 1.05, 0.6, ink), box(1.7, 0.16, 0.62, paper, 0, 0.3, 0), box(0.62, 0.26, 0.5, ink, -0.1, 0.63, 0),
+    box(0.24, 0.12, 0.24, gold, 0.56, 0.58, 0), cyl(0.43, 0.5, gold, -0.1, -0.08, 0.42), cyl(0.28, 0.52, ink, -0.1, -0.08, 0.44), box(0.3, 0.16, 0.05, paper, 0.56, 0.02, 0.31));
+  const rs = new THREE.Shape(); rs.absarc(0, 0, 1, 0, Math.PI * 2, false);
+  for (let i = 0; i < 5; i++) { const h = new THREE.Path(), a = (i / 5) * Math.PI * 2 + Math.PI / 2; h.absarc(Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0.25, 0, Math.PI * 2, true); rs.holes.push(h); }
+  const hub = new THREE.Path(); hub.absarc(0, 0, 0.11, 0, Math.PI * 2, true); rs.holes.push(hub);
+  const rg = new THREE.ExtrudeGeometry(rs, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3, curveSegments: 32 }); rg.center();
+  const reel = grp(new THREE.Mesh(rg, gold));
+  const vinyl = grp(cyl(1, 0.07, ink), cyl(0.72, 0.075, M(0x2a2a36)), cyl(0.36, 0.09, gold), cyl(0.05, 0.1, paper));
+  const stick = grp(box(1.7, 0.24, 0.16, ink), ...[-0.6, -0.2, 0.2, 0.6].map(x => { const s = box(0.18, 0.25, 0.17, paper, x, 0, 0); s.rotation.z = -0.5; return s; }));
+  stick.position.set(0.06, 0.7, 0); stick.rotation.z = 0.2;                                    // the clapper, caught half open
+  const clap = grp(box(1.7, 1.0, 0.14, ink, 0, -0.05, 0), box(1.7, 0.2, 0.16, paper, 0, 0.42, 0), box(1.3, 0.05, 0.15, paper, 0, 0.05, 0), box(1.3, 0.05, 0.15, paper, 0, -0.25, 0), stick);
+  const tape = grp(box(1.75, 1.1, 0.22, paper), box(1.45, 0.55, 0.24, gold, 0, 0.12, 0), box(0.95, 0.3, 0.26, ink, 0, 0.1, 0),
+    cyl(0.12, 0.28, paper, -0.28, 0.1, 0), cyl(0.12, 0.28, paper, 0.28, 0.1, 0), box(1.0, 0.2, 0.24, ink, 0, -0.44, 0));
+  const snap = grp(box(1.25, 1.5, 0.06, paper), box(1.05, 1.02, 0.07, blue, 0, 0.14, 0), cyl(0.22, 0.08, gold, 0.2, 0.3, 0));   // an instant photo
+  [[0, cam], [2, reel], [4, vinyl], [6, clap], [8, tape], [10, snap]].forEach(([i, g]) => { scene.remove(stars[i].m); scene.add(g); stars[i].m = g; stars[i].s = Math.max(stars[i].s, 0.27); });
 })();
 const cards = P.map((p, i) => {
   const g = new THREE.Group();
@@ -475,7 +543,7 @@ function target(c, t) {
   } else {
     const a = S.scroll * 0.5, d = c.drift, cs = Math.cos(a), sn = Math.sin(a);
     tp.set(d.x * cs + d.z * sn + Math.sin(t * 0.31 + c.seed) * 0.5, d.y + Math.cos(t * 0.27 + c.seed * 2) * 0.55, -d.x * sn + d.z * cs);
-    tr.set(c.tilt.x + Math.sin(t * 0.23 + c.seed) * 0.25, c.tilt.y + t * 0.05 * (c.tilt.z > 0 ? 1 : -1) + Math.cos(t * 0.19 + c.seed) * 0.3, c.tilt.z);
+    tr.set(c.tilt.x + Math.sin(t * 0.23 + c.seed) * 0.25, c.tilt.y + Math.sin(t * 0.11 + c.seed * 3) * 0.35 + Math.cos(t * 0.19 + c.seed) * 0.3, c.tilt.z);   // sways but never turns its white back to you
     if (aspect < 1) { tp.x *= 0.45; sc = 0.75; }
   }
   tp.x += S.shift;               // a left panel is open: the whole orbit slides right with the disc
@@ -511,6 +579,8 @@ function frame() {
   const cs = (aspect < 1 ? 0.72 : 1) * (0.3 + 0.7 * e);
   centre.scale.setScalar(cs);
   cd.rotation.z = -t * 0.5 - S.scroll * 1.2;
+  S.meIn = ease(THREE.MathUtils.clamp(S.intro * 1.6 - 0.3, 0, 1));    // me, my turntable and the glitch stay out of the loading screen
+  cdTilt.scale.setScalar(S.meIn + 0.0001); cdTilt.visible = S.meIn > 0.001;
   cdTilt.rotation.x = -0.45 + S.py * 0.25; cdTilt.rotation.y = 0.4 + S.px * 0.35;
   cdMat.uniforms.uT.value = t; cdMat.uniforms.uTilt.value = S.px * 0.25 + S.scroll * 0.1;
   S.spin += (S.spinT - S.spin) * (1 - Math.exp(-5 * dt)); S.boost *= Math.pow(0.12, dt);
@@ -523,7 +593,7 @@ function frame() {
     const ms = ME_SCALE * ((S.hover === -2 ? 1.04 : 1) + S.boost * 0.12);
     me.rotation.set(0, t * 0.45 + S.px * 0.6 + S.spin + S.scroll * 1.2, 0);      // always turning, like a record
     me.position.y = ME_Y + S.boost * 0.35;
-    me.scale.setScalar(ms);
+    me.scale.setScalar(ms * S.meIn + 0.0001);   // nothing of me (or the glitch) while the page loads: I grow in with the work
     meU.uTh.value = S.th; meU.uT.value = t;
     // the CD lies down and becomes the turntable under my feet
     cdTilt.rotation.set(-1.34 + S.py * 0.12, 0, 0);
@@ -584,12 +654,23 @@ function frame() {
   S.blur += (((openPanel ? 5 : S.sel >= 0 ? 9 : 0) + (1 - e) * 18) - S.blur) * (1 - Math.exp(-5 * dt));
   skyMat.uniforms.uT.value = t; skyMat.uniforms.uTh.value = S.th; skyMat.uniforms.uMouse.value.set(S.px, -S.py);
   sky.position.copy(camera.position);
-  if (false) {                                          // screen-space box mosaic, replaced by the one on the face itself
+  if (me.visible) {                                     // keep the censor mask in front of my face, turned to the camera
     me.updateMatrixWorld();
-    headP.set(0, 0.89, 0.02).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.52 * me.scale.y / ME_SCALE;
-    headP.project(camera); headQ.project(camera);
-    post.head(headP.x * 0.5 + 0.5, headP.y * 0.5 + 0.5, headP.z < 1 ? Math.abs(headQ.y - headP.y) * 0.5 : 0);
-  } else post.head(0.5, 0.5, 0);
+    headP.set(-0.01, 0.805, 0.16).applyMatrix4(me.matrixWorld);
+    headQ.copy(camera.position).sub(headP).normalize();
+    const ry = me.rotation.y, facing = Math.sin(ry) * headQ.x + Math.cos(ry) * headQ.z;      // 1 = looking at you, -1 = back turned
+    mask.position.copy(headP).addScaledVector(headQ, 0.32);
+    mask.quaternion.copy(camera.quaternion);
+    const ks = me.scale.y / ME_SCALE;
+    mask.scale.set(ks * (0.62 + 0.38 * THREE.MathUtils.clamp(facing, 0, 1)), ks, 1);
+    maskU.uT.value = t; maskU.uVis.value = THREE.MathUtils.smoothstep(facing, -0.5, 0.0);
+    mask.visible = FACE_FX.mode === 'pixels' && maskU.uVis.value > 0.02;
+    if (FACE_FX.mode === 'smear' && S.sel < 0 && S.meIn > 0.5) {         // the other look: smear the whole head in the final pass
+      headP.set(-0.01, 0.83, 0.1).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.2 * me.scale.y;
+      headP.project(camera); headQ.project(camera);
+      post.head(headP.x * 0.5 + 0.5, headP.y * 0.5 + 0.5, headP.z < 1 ? Math.abs(headQ.y - headP.y) * 0.5 : 0);
+    } else post.head(0.5, 0.5, 0);
+  } else { mask.visible = false; post.head(0.5, 0.5, 0); }
   post.render(t, S.blur, S.th);
   requestAnimationFrame(frame);
 }
@@ -676,60 +757,75 @@ const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;',
 const sheet = $('#stage'), pileEl = $('#pile');
 let openPanel = null;
 
-/* project stage: the gallery is a pile of prints you flip through by throwing the top one away */
-const pile = { els: [], order: [], busy: false, t: 0 };
+/* project stage: a case page you scroll. The prints are laid out like a spread (one big, then a pair, then a trio…),
+   never cropped; click any of them to see it as large as the screen allows. */
 const pr = (n, s) => { const x = Math.sin(n * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+const scrollEl = $('#sScroll'), zoomEl = $('#zoom'), zoomImg = $('#zoomImg');
+const wall = { figs: [], z: -1 };
+const ROWS = [1, 2, 1, 3, 2];
 // Behance keeps several sizes of each photo; if the big one is missing, step down. If none loads, drop the print.
 window.imgFallback = el => {
   const s = el.src;
   if (s.includes('/1400_webp/')) el.src = s.replace('/1400_webp/', '/max_1200_webp/');
   else if (s.includes('/max_1200_webp/')) el.src = s.replace('/max_1200_webp/', '/disp/');
-  else {
-    const fig = el.closest('.pc'), id = pile.els.indexOf(fig);
-    if (fig && id >= 0 && pile.order.length > 1) { fig.style.display = 'none'; pile.order = pile.order.filter(x => x !== id); layPile(); }
-  }
+  else { const fig = el.closest('.pc'); if (fig) { fig.remove(); wall.figs = wall.figs.filter(f => f !== fig); countPrints(); } }
 };
-function layPile() {
-  const n = pile.order.length;
-  pile.order.forEach((id, k) => {
-    const el = pile.els[id], f = k === 0;
-    const r = f ? (pr(id, 1) - 0.5) * 3 : (pr(id, 2) - 0.5) * 20, x = f ? 0 : (pr(id, 3) - 0.5) * 16, y = f ? 0 : (pr(id, 4) - 0.5) * 9;
-    el.style.transition = ''; el.style.zIndex = n - k;
-    el.style.opacity = k > 4 ? 0 : 1;
-    el.style.transform = `translate(-50%,-50%) translate3d(${x}vw,${y}vh,${-k * 70}px) rotate(${r}deg) scale(${f ? 1 : 0.94})`;
-    el.classList.toggle('front', f);
-  });
-  $('#sImg').textContent = `${pile.order[0] + 1} / ${n}`;
+window.imgReady = el => { const fig = el.closest('.pc'); if (fig && el.naturalWidth) fig.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); };
+const countPrints = () => { $('#sImg').textContent = `${wall.figs.length} ${wall.figs.length === 1 ? 'piece' : 'pieces'}`; };
+const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { root: scrollEl, rootMargin: '0px 0px -8% 0px' });
+function buildWall(p) {
+  let html = '', n = 0, r = 0;
+  while (n < p.images.length) {
+    const k = Math.min(ROWS[r % ROWS.length], p.images.length - n);
+    html += `<div class="row n${k} a${r % 3}">`;
+    for (let j = 0; j < k; j++, n++) {
+      const f = p.images[n];
+      html += `<figure class="pc" style="--tilt:${((pr(n, 2) - 0.5) * 5).toFixed(2)}deg;--d:${(j * 0.09).toFixed(2)}s"><img src="${/^https?:/.test(f) ? esc(f) : 'img/' + esc(f)}" alt="${esc(p.name)}, image ${n + 1}" draggable="false" loading="${n < 3 ? 'eager' : 'lazy'}" onload="imgReady(this)" onerror="imgFallback(this)"><figcaption>${String(n + 1).padStart(2, '0')}</figcaption></figure>`;
+    }
+    html += '</div>'; r++;
+  }
+  pileEl.innerHTML = html;
+  wall.figs = $$('.pc', pileEl); wall.figs.forEach(f => { seen.observe(f); const im = f.querySelector('img'); if (im.complete) imgReady(im); });
+  countPrints();
 }
-function throwTop(dir = 1) {
-  if (pile.busy || S.sel < 0) return;
-  const n = pile.order.length, el = pile.els[pile.order[0]];
-  pile.busy = true;
-  el.style.transform = `translate(-50%,-50%) translate3d(${dir * 70}vw,${-12 + pr(pile.t++, 5) * 24}vh,120px) rotate(${dir * (25 + pr(pile.t, 6) * 30)}deg)`;
-  if (n < 2) { setTimeout(() => { layPile(); pile.busy = false; }, 260); return; }
-  setTimeout(() => { pile.order.push(pile.order.shift()); layPile(); pile.busy = false; }, 330);
+function zoomTo(k) {
+  if (k < 0) { wall.z = -1; zoomEl.classList.remove('open'); return; }
+  wall.z = mod(k, wall.figs.length);
+  zoomImg.src = wall.figs[wall.z].querySelector('img').src;
+  $('#zoomN').textContent = `${wall.z + 1} / ${wall.figs.length}`;
+  zoomEl.classList.add('open');
 }
-{
-  let d = null;
-  pileEl.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.pc.front'); if (!el || pile.busy) return;
-    d = { el, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; el.setPointerCapture(e.pointerId); el.style.transition = 'none';
-  });
-  pileEl.addEventListener('pointermove', e => {
-    if (!d) return; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y;
-    d.el.style.transform = `translate(-50%,-50%) translate3d(${d.dx}px,${d.dy}px,60px) rotate(${d.dx * 0.04}deg)`;
-  });
-  const up = () => { if (!d) return; const { dx, dy } = d; d.el.style.transition = ''; d = null; if (Math.abs(dx) > 70 || Math.hypot(dx, dy) < 6) throwTop(dx < -70 ? -1 : 1); else layPile(); };
-  pileEl.addEventListener('pointerup', up); pileEl.addEventListener('pointercancel', up);
-  let wl = 0;
-  sheet.addEventListener('wheel', e => { const now = performance.now(); if (now - wl > 420 && Math.abs(e.deltaY) > 8) { wl = now; throwTop(e.deltaY > 0 ? 1 : -1); } }, { passive: true });
-  sheet.addEventListener('click', e => { if (e.target === sheet || e.target === pileEl) closeAll(); });
-}
+pileEl.addEventListener('click', e => { const fig = e.target.closest('.pc'); if (fig) zoomTo(wall.figs.indexOf(fig)); });
+zoomEl.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (b) zoomTo(wall.z + +b.dataset.z); else zoomTo(-1); });
+scrollEl.addEventListener('scroll', () => {
+  const m = scrollEl.scrollHeight - scrollEl.clientHeight;
+  $('#sProg').style.transform = `scaleX(${m > 0 ? scrollEl.scrollTop / m : 0})`;
+}, { passive: true });
 function setOpen(el, on) { el.classList.toggle('open', on); el.setAttribute('aria-hidden', String(!on)); }
 function sync() {
   document.body.classList.toggle('sheet-open', S.sel >= 0 || !!openPanel);
   document.body.classList.toggle('proj', S.sel >= 0);
   S.shiftT = openPanel && innerWidth > 900 ? 2.2 : 0;
+}
+function accentOf(p, cb) {
+  if (p._acc) return cb(p._acc);
+  const f = p.images[0], im = new Image(), fall = [255, 225, 0];
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0, 24, 24);
+      const d = x.getImageData(0, 0, 24, 24).data; let r = 0, g = 0, b = 0, w = 0;
+      for (let k = 0; k < d.length; k += 4) {                     // the vivid pixels decide, greys barely count
+        const mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]);
+        const q = Math.pow((mx - mn) / 255, 2) * (mx / 255) + 0.0001;
+        r += d[k] * q; g += d[k + 1] * q; b += d[k + 2] * q; w += q;
+      }
+      p._acc = w > 0.5 ? [Math.round(r / w), Math.round(g / w), Math.round(b / w)] : fall;
+    } catch (_) { p._acc = fall; }
+    cb(p._acc);
+  };
+  im.onerror = () => cb(fall);
+  im.src = /^https?:/.test(f) ? f : 'img/' + f;
 }
 function openProject(i) {
   if (openPanel) { setOpen(openPanel, false); openPanel = null; }
@@ -740,21 +836,21 @@ function openProject(i) {
   $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
   $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
-  pileEl.innerHTML = p.images.map((f, n) => `<figure class="pc"><img src="${/^https?:/.test(f) ? esc(f) : 'img/' + esc(f)}" alt="${esc(p.name)}, image ${n + 1}" draggable="false" onerror="imgFallback(this)"></figure>`).join('');
-  pile.els = $$('.pc', pileEl); pile.order = pile.els.map((_, n) => n); pile.busy = false;
-  pile.els.forEach((el, n) => {              // dealt in from below, one after another
-    el.style.transition = 'none'; el.style.opacity = 0;
-    el.style.transform = `translate(-50%,-50%) translate3d(${(pr(n, 7) - 0.5) * 60}vw,70vh,-300px) rotate(${(pr(n, 8) - 0.5) * 90}deg)`;
+  accentOf(p, a => {                                              // every project is lit in its own colour, taken from its cover
+    if (S.sel !== i) return;
+    sheet.style.setProperty('--acc', `rgb(${a[0]},${a[1]},${a[2]})`);
+    sheet.style.setProperty('--accInk', a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 > 150 ? '#121216' : '#fff');
   });
-  void pileEl.offsetWidth;
-  pile.els.forEach((el, n) => { el.style.transitionDelay = `${0.12 + (pile.els.length - 1 - n) * 0.07}s`; });
-  layPile();
-  setTimeout(() => pile.els.forEach(el => { el.style.transitionDelay = ''; }), 900);
+  buildWall(p);
+  let j = i; do { j = mod(j + 1, N); } while (!match(P[j]));          // the page ends on the next project
+  $('#sNextName').textContent = P[j].name; $('#sNextImg').src = /^https?:/.test(P[j].images[0]) ? P[j].images[0] : 'img/' + P[j].images[0];
+  zoomTo(-1); scrollEl.scrollTop = 0; $('#sProg').style.transform = 'scaleX(0)';
+  setTimeout(() => scrollEl.focus({ preventScroll: true }), 60);
   sheet.classList.remove('open'); void sheet.offsetWidth;   // replay the entrance when stepping between projects
   setOpen(sheet, true); sync();
 }
 function closeAll() {
-  S.sel = -1; setOpen(sheet, false);
+  S.sel = -1; setOpen(sheet, false); zoomTo(-1);
   if (openPanel) { setOpen(openPanel, false); openPanel = null; }
   sync();
 }
@@ -766,12 +862,15 @@ function togglePanel(id) {
 const step = d => { let i = S.sel; do { i = mod(i + d, N); } while (!match(P[i])); openProject(i); };
 $('#sPrev').onclick = () => step(-1);
 $('#sNext').onclick = () => step(1);
+$('#sNextBig').onclick = () => step(1);
 $$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); closeAll(); }));
 $$('[data-open]').forEach(b => b.addEventListener('click', () => togglePanel(b.dataset.open)));
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeAll();
-  if (S.sel >= 0 && (e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); throwTop(1); }
-  if (S.sel >= 0 && e.key === 'ArrowUp') throwTop(-1);
+  if (e.key === 'Escape') { if (wall.z >= 0) { zoomTo(-1); return; } closeAll(); }
+  if (wall.z >= 0) {                                                   // the big view has its own keys
+    if (e.key === 'ArrowRight') zoomTo(wall.z + 1); else if (e.key === 'ArrowLeft') zoomTo(wall.z - 1);
+    return;
+  }
   if (S.sel >= 0 && e.key === 'ArrowRight') step(1);
   if (S.sel >= 0 && e.key === 'ArrowLeft') step(-1);
 });
@@ -799,6 +898,68 @@ function setTheme(dark, save) {
 themeBtn.addEventListener('click', () => setTheme(!S.theme, true));
 try { if (localStorage.getItem('nano.theme') === 'dark') { setTheme(true); S.th = 1; } } catch (_) {}
 
+/* ---------- sound: a very quiet tune that writes itself, made here from oscillators (no audio files) ---------- */
+const sndBtn = $('#sound');
+const snd = { ctx: null, on: false, want: true, timer: 0, bar: 0 };
+try { if (localStorage.getItem('nano.sound') === 'off') snd.want = false; } catch (_) {}
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function sndBuild() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+  const ctx = snd.ctx = new AC();
+  const out = snd.out = ctx.createGain(); out.gain.value = 0;
+  const comp = ctx.createDynamicsCompressor(); out.connect(comp); comp.connect(ctx.destination);
+  const lp = snd.lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 800; lp.Q.value = 0.3; lp.connect(out);
+  const dl = snd.send = ctx.createDelay(1.5); dl.delayTime.value = 0.46;                       // a soft echo for the plucked notes
+  const fb = ctx.createGain(); fb.gain.value = 0.42;
+  const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1100;
+  dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(lp);
+  const wow = ctx.createOscillator(); wow.frequency.value = 0.13;                              // worn-tape wobble on every note
+  snd.wow = ctx.createGain(); snd.wow.gain.value = 7; wow.connect(snd.wow); wow.start();
+  const nb = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), d = nb.getChannelData(0); // the grain you see, as hiss and the odd crackle
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5 + (Math.random() < 0.00012 ? (Math.random() * 2 - 1) * 4 : 0);
+  const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true;
+  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2600; nf.Q.value = 0.4;
+  const ng = ctx.createGain(); ng.gain.value = 0.02; ns.connect(nf); nf.connect(ng); ng.connect(out); ns.start();
+  return true;
+}
+function sndNote(freq, t, dur, vol, type, att, echo) {
+  const c = snd.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.value = freq; snd.wow.connect(o.detune);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(snd.lp); if (echo) g.connect(snd.send);
+  o.start(t); o.stop(t + dur + 0.1);
+}
+const SND_CH = [[41, 53, 60, 64, 69], [45, 57, 60, 64, 67], [38, 50, 57, 60, 65], [36, 48, 55, 62, 64]];   // Fmaj7 · Am7 · Dm7 · Cadd9
+const SND_MEL = [72, 74, 76, 79, 81, 84];
+function sndBar() {
+  if (!snd.on) return;
+  const t = snd.ctx.currentTime + 0.1, ch = SND_CH[snd.bar++ % SND_CH.length];
+  sndNote(hz(ch[0]), t, 15, 0.05, 'sine', 5, false);
+  for (let i = 1; i < ch.length; i++) sndNote(hz(ch[i]) * (1 + (Math.random() - 0.5) * 0.004), t + i * 0.4, 15, 0.022, 'sine', 6, false);
+  if (Math.random() < 0.45)                                                                             // most bars are just the chord; now and then one far-away note
+    sndNote(hz(SND_MEL[Math.floor(Math.random() * SND_MEL.length)] - 12), t + 3 + Math.random() * 6, 3, 0.022, 'sine', 0.05, true);
+  snd.timer = setTimeout(sndBar, 12000);
+}
+function setSound(on, save) {
+  if (on && !snd.ctx && !sndBuild()) return;
+  snd.on = on; snd.want = on;
+  sndBtn.textContent = on ? 'Mute' : 'Sound'; sndBtn.setAttribute('aria-pressed', String(on));
+  if (save) try { localStorage.setItem('nano.sound', on ? 'on' : 'off'); } catch (_) {}
+  if (!snd.ctx) return;
+  const c = snd.ctx, g = snd.out.gain; clearTimeout(snd.timer);
+  g.cancelScheduledValues(c.currentTime); g.setValueAtTime(g.value, c.currentTime);
+  if (on) { c.resume(); g.linearRampToValueAtTime(0.2, c.currentTime + 8); sndBar(); }
+  else g.linearRampToValueAtTime(0, c.currentTime + 0.6);
+}
+sndBtn.addEventListener('click', () => setSound(!snd.on, true));
+const sndFirst = e => {                                           // browsers only allow sound after a first click or key
+  if (e.target === sndBtn) return;
+  removeEventListener('pointerdown', sndFirst); removeEventListener('keydown', sndFirst);
+  if (snd.want && !snd.on) setSound(true);
+};
+addEventListener('pointerdown', sndFirst); addEventListener('keydown', sndFirst);
+document.addEventListener('visibilitychange', () => { if (snd.ctx && snd.on) document.hidden ? snd.ctx.suspend() : snd.ctx.resume(); });
+
 /* ---------- clock / clients ---------- */
 const clk = $('#clock');
 const tick = () => { clk.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()); };
@@ -809,15 +970,24 @@ setInterval(() => { cl.classList.add('out'); setTimeout(() => { cl.textContent =
 
 /* ---------- intro ---------- */
 const pct = $('#pct'), intro = $('#intro'), t0 = performance.now();
-let shown = 0;
+let shown = 0, sprayF = 0;
+const sprayB = reduce ? null : $('#sprayBlur'), sprayN = $('#sprayNoise');
+function sprayOut() {                                             // …and blows away when it is done
+  const s0 = performance.now();
+  (function go() { const k = Math.min(1, (performance.now() - s0) / 900); sprayB.setAttribute('stdDeviation', (2.5 + k * k * 60).toFixed(2)); if (k < 1) requestAnimationFrame(go); })();
+}
 (function load() {
   const cap = Math.min(1, (performance.now() - t0) / 1500);       // never faster than the disc spin-up
   shown += (Math.min(loaded, cap) - shown) * 0.2;
   pct.textContent = String(Math.round(shown * 100)).padStart(3, '0');
+  if (sprayB) {                                                   // the number starts as a cloud of spray and tightens as the work loads
+    sprayB.setAttribute('stdDeviation', (2.5 + (1 - shown) * (1 - shown) * 34 + Math.sin(performance.now() / 300) * 1.2).toFixed(2));
+    if (++sprayF % 5 === 0) sprayN.setAttribute('seed', sprayF);  // the grit keeps moving, like the grain everywhere else
+  }
   $('#bar').style.transform = 'scaleX(' + shown + ')'; $('#inItem').textContent = P[Math.min(N - 1, Math.floor(shown * N))].name;
   if (shown > 0.995 || performance.now() - t0 > 12000) {
     pct.textContent = '100';
-    intro.classList.add('done'); S.started = true; loadSlides();
+    intro.classList.add('done'); S.started = true; loadSlides(); if (sprayB) sprayOut();
     setTimeout(() => document.body.classList.remove('loading'), reduce ? 0 : 1300);
     setTimeout(hideHint, 9000);
   } else requestAnimationFrame(load);
