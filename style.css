@@ -1,5 +1,5 @@
 :root{
-  --paper:#f1eee6; --ink:#121216; --blue:#0c2fd6; --yellow:#ffe600; --teal:#0b7d7d; --cream:#f7f3e3;
+  --paper:#f1eee6; --ink:#121216; --blue:#0c2fd6; --pop:#0c2fd6; --hot:#f0401c; --yellow:#ffe600; --teal:#0b7d7d; --cream:#f7f3e3;
   --mute:rgba(18,18,22,.5); --line:rgba(18,18,22,.16);
   --pad:clamp(16px,2.2vw,30px);
   --sans:'Archivo',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
@@ -28,8 +28,23 @@ body[data-mode=wall] .statement h1,body[data-mode=wall] .clients{opacity:0}
 body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacity:0;pointer-events:none}
 
 .top{top:0;left:0;right:0;padding:var(--pad);display:flex;align-items:center;gap:clamp(16px,3vw,44px)}
-.brand{font:900 22px/1 var(--sans);font-stretch:125%;letter-spacing:-.02em}
-.brand sup{font-size:9px;vertical-align:top;margin-left:2px}
+/* lettering: fat letters that overlap, each one a little crooked, edges rounded like ink that bled into the paper */
+.blob,.brand b{font-weight:900;font-family:var(--sans);font-stretch:90%;letter-spacing:-.085em;color:var(--pop);filter:url(#ink);text-transform:none;white-space:nowrap}
+.blob span,.brand b span{display:inline-block;transform:translateY(var(--y,0)) rotate(var(--r,0deg)) scale(var(--s,1))}
+.blob span:nth-child(7n+1),.brand b span:nth-child(1){--r:-7deg;--y:.02em;--s:1.08}
+.blob span:nth-child(7n+2),.brand b span:nth-child(2){--r:6deg;--y:.07em}
+.blob span:nth-child(7n+3),.brand b span:nth-child(3){--r:-4deg;--y:-.03em;--s:1.1}
+.blob span:nth-child(7n+4),.brand b span:nth-child(4){--r:8deg;--y:.05em}
+.blob span:nth-child(7n+5){--r:-9deg;--y:-.05em;--s:1.12}
+.blob span:nth-child(7n+6){--r:5deg;--y:.06em}
+.blob span:nth-child(7n){--r:-6deg;--y:-.02em;--s:1.06}
+.blob span.w:nth-child(n){--r:0deg;--y:0;--s:1;margin-right:.22em}
+.star{fill:var(--pop);width:.5em;height:.5em;display:inline-block}
+.brand{display:inline-flex;align-items:flex-start;transform:rotate(-5deg);color:var(--pop)}
+.brand b{font-size:34px;line-height:.9;filter:url(#inkS);padding:2px 3px;letter-spacing:-.045em}
+.brand sup{font:700 8px/1 var(--sans);margin-left:1px}
+.brand:hover b span{animation:inBob .5s ease-in-out infinite alternate}
+.brand:hover b span:nth-child(2n){animation-delay:-.25s}
 .clock{color:var(--mute)} .clock b{color:var(--ink);font-weight:600}
 .top nav{margin-left:auto;display:flex;gap:clamp(12px,2vw,28px)}
 .top nav button{font-weight:600;position:relative;padding:6px 0}
@@ -37,12 +52,25 @@ body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacit
 .top nav button:hover::after{transform:scaleX(1);transform-origin:left}
 
 .statement{left:var(--pad);bottom:calc(var(--pad) + 44px);max-width:min(430px,44vw);pointer-events:none}
-.statement h1{font:800 clamp(20px,2.3vw,34px)/1.02 var(--sans);font-stretch:72%;letter-spacing:-.01em}
-.statement h1 span,.clients{background:var(--paper);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:.04em .22em}
-.clients{display:inline-block;padding:3px 6px}
-.statement h1{font-size:clamp(26px,3.1vw,46px)}
-.statement .who{margin:.5em 0 .25em}
-.statement mark{background:var(--yellow);color:var(--ink);padding:0 .18em}
+.statement h1{display:grid;justify-items:start;font:400 clamp(11px,1vw,14px)/1 var(--sans);text-transform:none;width:max-content;transform:rotate(-4deg);transform-origin:left bottom;margin-bottom:30px;--hw:clamp(58px,7vw,116px)}
+/* line 1: who, set small and wide, with a hairline running to the issue number */
+.statement h1 small{display:flex;align-items:center;gap:.8em;width:100%;font:900 1em/1 var(--sans);font-stretch:125%;text-transform:uppercase;color:var(--ink)}
+.statement h1 small::after{content:"";order:1;flex:1;height:1px;background:currentColor;min-width:2em}
+.statement h1 small u{order:2;text-decoration:none;font:400 .82em/1 var(--mono);letter-spacing:.04em}
+/* line 2: the script sits on its own line, clear of the big word */
+.statement h1 i{font:italic 400 calc(var(--hw) * .36)/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;color:var(--hot);white-space:nowrap;margin:.5em 0 0 .15em;transform:rotate(-2deg)}
+/* line 3: the word */
+.hWord{display:flex;align-items:flex-end;margin-top:calc(var(--hw) * -.04)}
+.statement h1 .blob{font-size:var(--hw);line-height:.92;padding:.08em .06em .02em;filter:url(#inkM);letter-spacing:-.05em}
+.statement h1 sup{font:700 9px/1 var(--sans);color:var(--pop);align-self:flex-end;margin:0 0 1.4em -2px}
+.statement h1 .star{font-size:var(--hw);width:.44em;height:.44em;fill:var(--yellow);stroke:var(--ink);stroke-width:5;stroke-linejoin:round;margin:0 0 .22em .02em;animation:inSpin 9s linear infinite}
+/* line 4: what is inside, in a drawn oval, and the years */
+.hFoot{display:flex;align-items:center;gap:1em;margin:.7em 0 0 .3em}
+.hFoot em{font:900 1em/1 var(--sans);font-stretch:110%;font-style:normal;text-transform:uppercase;color:var(--pop);border:.16em solid currentColor;border-radius:50%;padding:.55em 1.1em .5em;transform:rotate(-3deg)}
+.hFoot u{text-decoration:none;font:400 .82em/1 var(--mono);letter-spacing:.04em;color:var(--ink)}
+.clients{background:var(--paper);display:inline-block;padding:3px 6px}
+.statement .who{margin:.5em 0 .25em;white-space:nowrap}
+@media (max-width:420px){.statement .who{white-space:normal;text-wrap:balance}}
 .clients{margin-top:16px;color:var(--mute);min-height:1.4em}
 .clients b{color:var(--ink);font-weight:600;display:inline-block;transition:opacity .35s,transform .35s var(--ease)}
 .clients b.out{opacity:0;transform:translateY(6px)}
@@ -74,21 +102,35 @@ body.loading .filters{transform:translateY(calc(-50% + 8px))}
 #tip b{display:block;font:800 14px/1.1 var(--sans);font-stretch:75%;text-transform:uppercase}
 #tip span{font-size:10px;text-transform:uppercase;color:rgba(18,18,22,.7)}
 
-/* ---------- intro: the room out of focus + a giant counter ---------- */
-#intro{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:space-between;padding:var(--pad);text-transform:uppercase;
-  background:color-mix(in srgb,var(--paper) 30%,transparent);transition:opacity .9s var(--ease),visibility 0s .9s}
+/* ---------- intro: a spec sheet in the middle of the page, the work showing through the paper ---------- */
+#intro{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:var(--pad);text-transform:uppercase;
+  background:color-mix(in srgb,var(--paper) 82%,transparent);transition:opacity .9s var(--ease),visibility 0s .9s}
 #intro.done{opacity:0;visibility:hidden;pointer-events:none}
-.inTop{display:flex;justify-content:space-between;font-weight:600}
-.inTop b{font:900 22px/1 var(--sans);font-stretch:125%;letter-spacing:-.02em}
-.inTop span{color:var(--mute)}
-.inNum{display:block;font:900 clamp(150px,38vw,620px)/.74 var(--sans);font-stretch:62%;letter-spacing:-.04em;margin-left:-.04em;
-  transition:transform 1s var(--ease),letter-spacing 1s var(--ease);filter:url(#spray)}
-.inNum::after{content:"%";font-size:.28em;vertical-align:top;margin-left:.08em;letter-spacing:0;background:var(--yellow);color:#121216;padding:0 .12em}
-#intro.done .inNum{transform:translateY(-12%) scale(1.06);letter-spacing:.06em}
-.introLine{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;margin-top:18px;font-weight:600}
-.introLine span:last-child{color:var(--mute);min-width:12ch;text-align:right}
-.inBar{display:block;height:9px;border:1px solid var(--ink);position:relative;overflow:hidden}
-.inBar i{position:absolute;inset:0;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+.inGhost{position:absolute;left:50%;top:50%;width:min(560px,78vw);transform:translate(-50%,-50%);margin:0;font:400 clamp(15px,1.5vw,21px)/1.25 Georgia,'Times New Roman',serif;
+  text-transform:none;color:var(--ink);opacity:.1;filter:blur(3px);text-align:justify;pointer-events:none;user-select:none}
+.inFun{position:relative;color:var(--blue);font-size:clamp(64px,15vw,230px);transform:rotate(-6deg);text-transform:none;transition:filter .9s var(--ease),transform .9s var(--ease)}
+.inWord{display:block;font:900 1em/1 var(--sans);font-stretch:90%;letter-spacing:-.085em;filter:url(#ink);white-space:nowrap;padding:.1em .12em}
+.inWord span{display:inline-block;transform:translateY(var(--y,0)) rotate(var(--r,0deg)) scale(var(--s,1));animation:inBob 1.6s ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+.inWord span:nth-child(1){--r:-7deg;--y:.02em;--s:1.08}
+.inWord span:nth-child(2){--r:6deg;--y:.07em;--dl:-.3s}
+.inWord span:nth-child(3){--r:-4deg;--y:-.03em;--s:1.1;--dl:-.9s}
+.inWord span:nth-child(4){--r:8deg;--y:.05em;--dl:-.5s}
+.inWord span:nth-child(5){--r:-9deg;--y:-.05em;--s:1.12;--dl:-1.2s}
+.inWord span:nth-child(6){--r:5deg;--y:.06em;--dl:-.2s}
+.inWord span:nth-child(7){--r:-6deg;--y:-.02em;--s:1.06;--dl:-.7s}
+@keyframes inBob{from{translate:0 .035em;rotate:-2deg}to{translate:0 -.035em;rotate:2deg}}
+.inStill{position:absolute;right:13%;top:-14%;font:italic 400 .34em/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;transform:rotate(-4deg);z-index:1}
+.inReg{position:absolute;right:-.2em;top:58%;font:700 .09em/1 var(--sans)}
+.inStar{position:absolute;right:-.42em;bottom:.02em;width:.5em;height:.5em;fill:currentColor;animation:inSpin 5s linear infinite}
+@keyframes inSpin{to{transform:rotate(360deg)}}
+.inSmall{position:absolute;left:3%;top:98%;margin:0;font:900 .105em/.92 var(--sans);font-stretch:125%;text-transform:uppercase;text-align:right;transform:rotate(3deg)}
+.inOval{position:absolute;left:27%;top:96%;font:900 .15em/1 var(--sans);font-stretch:80%;border:.14em solid currentColor;border-radius:50%;padding:.42em .8em .38em;transform:rotate(-5deg);white-space:nowrap}
+.inItem{position:absolute;left:50%;top:118%;margin:0;font:400 11px/1 var(--mono);text-transform:uppercase;color:var(--ink);transform:rotate(6deg);white-space:nowrap}
+.inNum{font-variant-numeric:tabular-nums}
+.inNum span{display:inline-block;will-change:filter}
+.inBar{display:none}
+#intro.done .inFun{filter:blur(14px);transform:rotate(-10deg) scale(1.12)}
+@media (prefers-reduced-motion:reduce){.inWord span,.inStar{animation:none}}
 @media (prefers-reduced-motion:reduce){#intro,.inNum{transition-duration:.01s}}
 /* ---------- sheets ---------- */
 .sheet,.panel{position:fixed;z-index:20;top:0;bottom:0;width:min(560px,100vw);background:var(--paper);display:flex;flex-direction:column;transition:transform .8s var(--ease),visibility 0s .8s;visibility:hidden}
@@ -154,7 +196,7 @@ body.loading .filters{transform:translateY(calc(-50% + 8px))}
 }
 
 /* ---------- dark mode ---------- */
-body.dark{--paper:#08080e;--ink:#f1eee6;--mute:rgba(241,238,230,.55);--line:rgba(241,238,230,.2)}
+body.dark{--pop:#6d8bff;--hot:#ff7a4d;--paper:#08080e;--ink:#f1eee6;--mute:rgba(241,238,230,.55);--line:rgba(241,238,230,.2)}
 html:has(body.dark){background:#08080e}
 body.dark .grain{filter:invert(1);opacity:.13}
 .statement mark,#tip,#tip b{color:#121216}
@@ -190,7 +232,10 @@ html,body,.modes,.panel{transition:background-color .6s}
 .stInfo>*{opacity:0;transform:translateY(24px);transition:opacity .6s var(--ease) .2s,transform .8s var(--ease) .2s}
 .stage.open .stInfo>*{opacity:1;transform:none}
 .stage.open .stSide{transition-delay:.34s}
-.stage h2{font:900 clamp(40px,9vw,168px)/.84 var(--sans);font-stretch:64%;letter-spacing:-.02em;margin:10px 0 16px;text-wrap:balance;text-shadow:.035em .035em 0 var(--acc)}
+.stage h2{font-size:clamp(44px,9.5vw,176px);line-height:.86;margin:14px 0 22px;white-space:normal;color:var(--ink);transform:rotate(-3deg);transform-origin:left center;padding:.06em .04em}
+.stage h2,.stNext b{filter:url(#inkM);letter-spacing:-.055em}
+.stage h2 .w{white-space:nowrap;display:inline-block}
+.stage h2 .star{fill:var(--acc);width:.42em;height:.42em;animation:inSpin 9s linear infinite}
 .stage .meta{margin:0}
 .stHint{color:var(--mute)} .stHint b{margin-right:6px}
 .stage .story{margin:0 0 14px;text-transform:none}
@@ -217,10 +262,11 @@ body.dark .pc{box-shadow:0 0 0 1px rgba(255,255,255,.3),0 0 60px -10px var(--acc
 /* the page ends by handing you the next project */
 .stNext{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:24px;align-items:end;width:100%;text-align:left;text-transform:uppercase;
   border-top:1px solid var(--ink);padding:clamp(18px,3vh,34px) 0 clamp(28px,6vh,70px);margin-top:10px}
-.stNext span{color:var(--mute);font-weight:600}
-.stNext b{font:900 clamp(34px,7.5vw,132px)/.86 var(--sans);font-stretch:64%;letter-spacing:-.02em;text-wrap:balance;transition:text-shadow .3s,transform .5s var(--ease)}
+.stNext>span{font:italic 400 clamp(24px,3vw,44px)/1 'Snell Roundhand','Brush Script MT','Segoe Script',cursive;text-transform:none;color:var(--pop);transform:rotate(-4deg);transform-origin:left;margin-bottom:6px}
+.stNext b{font-size:clamp(38px,8vw,140px);line-height:.86;white-space:normal;color:var(--ink);padding:.06em .04em;transition:color .3s,transform .5s var(--ease)}
+.stNext b .w{white-space:nowrap;display:inline-block}
 .stNext img{grid-row:1/3;grid-column:2;height:clamp(90px,22vh,220px);width:auto;background:#fff;padding:6px;box-shadow:0 18px 40px -14px rgba(0,0,0,.45);transform:rotate(3deg);transition:transform .5s var(--ease)}
-.stNext:hover b{text-shadow:.035em .035em 0 var(--acc);transform:translateX(.06em)}
+.stNext:hover b{color:var(--pop);transform:translateX(.06em) rotate(-2deg)}
 .stNext:hover img{transform:rotate(-2deg) scale(1.05)}
 /* one print, as large as the screen allows */
 .zoom{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:color-mix(in srgb,var(--paper) 94%,transparent);cursor:zoom-out;visibility:hidden;opacity:0;transition:opacity .3s,visibility 0s .3s}

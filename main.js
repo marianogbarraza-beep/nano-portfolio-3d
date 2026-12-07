@@ -72,8 +72,8 @@ const post = (() => {
   const bpx = new THREE.Vector2(); let rip = null;
   const fin = new THREE.ShaderMaterial({
     depthTest: false, vertexShader: vs,
-    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) }, uHead: { value: new THREE.Vector3(0.5, 0.5, 0) } },
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip, uHead;
+    uniforms: { tScene: { value: rt.texture }, tTrail: { value: null }, tBloom: { value: b1.texture }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uT: { value: 0 }, uBlur: { value: 0 }, uAsp: { value: 1 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -9) }, uHead: { value: new THREE.Vector3(0.5, 0.5, 0) }, uPeek: { value: new THREE.Vector2(0, 0) } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tTrail, tBloom; uniform vec2 uPx; uniform float uT, uBlur, uBloom, uAsp; uniform vec3 uRip, uHead; uniform vec2 uPeek;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
@@ -99,7 +99,11 @@ const post = (() => {
         hon = max(hon, step(abs(hy), 1.05));                                                 // …but never a gap over the face itself
         float hw = hR * (1.4 + pow(hash(vec2(hband * 5.3, htick)), 3.) * .55);               // ragged sides that stay close to the cheeks
         float hc = (hash(vec2(hband * 2.3, htick)) - .5) * hR * .3;
-        float hm = hon * smoothstep(hw, hw * .55, abs(hv.x - hc)) * step(.001, uHead.z);     // line ends fade out instead of cutting
+        float hm = hon * smoothstep(hw, hw * .55, abs(hv.x - hc)) * step(.001, uHead.z);
+        // a blink of signal: a slit snaps open over my face and shuts again, a few bands lagging behind
+        float hopen = sin(uPeek.x * 3.1416) * 1.7;
+        float hrev = smoothstep(hopen, hopen * .6, abs(hy - uPeek.y)) * step(.001, uPeek.x) * step(.22, hash(vec2(hband, floor(uT * 30.))));
+        hm *= 1. - hrev;     // line ends fade out instead of cutting
         float hslip = (hash(vec2(hband, htick)) - .5) * hR * (.55 + hburst * .6);            // each line slides its own way
         hslip += (vnoise(vec2(hband * .37, uT * 1.3)) - .5) * hR * .7;                       // …and keeps drifting between jumps
         hslip += sign(hslip) * hR * .22;                                                     // always far enough that no feature stays where it was
@@ -142,6 +146,7 @@ const post = (() => {
   const acc = new THREE.Vector2(), last = new THREE.Vector2(0.5, 0.5);
   return {
     head(u, v, r) { fin.uniforms.uHead.value.set(u, v, r); },
+    peek(p, y) { fin.uniforms.uPeek.value.set(p, y); },
     ripple(x, y) { if (!reduce) rip = { u: x / innerWidth, v: 1 - y / innerHeight }; },
     move(x, y) { const u = x / innerWidth, v = 1 - y / innerHeight; acc.x += u - last.x; acc.y += v - last.y; last.set(u, v); sim.uniforms.uMouse.value.set(u, v); },
     size(w, h, dpr) {
@@ -669,6 +674,11 @@ function frame() {
       headP.set(-0.01, 0.83, 0.1).applyMatrix4(me.matrixWorld); headQ.copy(headP); headQ.y += 0.2 * me.scale.y;
       headP.project(camera); headQ.project(camera);
       post.head(headP.x * 0.5 + 0.5, headP.y * 0.5 + 0.5, headP.z < 1 ? Math.abs(headQ.y - headP.y) * 0.5 : 0);
+      // every so often, and only while I'm facing you, the signal clears for a blink
+      if (S.peekT === undefined) { S.peekT = t + 5; S.peek0 = -9; }
+      if (t > S.peekT && facing > 0.75) { S.peek0 = t; S.peekY = (Math.random() - 0.5) * 0.6; S.peekLen = 0.22 + Math.random() * 0.16; S.peekT = t + 6 + Math.random() * 7; }
+      const pk = (t - S.peek0) / (S.peekLen || 1);
+      post.peek(pk > 0 && pk < 1 ? pk : 0, S.peekY || 0);
     } else post.head(0.5, 0.5, 0);
   } else { mask.visible = false; post.head(0.5, 0.5, 0); }
   post.render(t, S.blur, S.th);
@@ -770,7 +780,10 @@ window.imgFallback = el => {
   else if (s.includes('/max_1200_webp/')) el.src = s.replace('/max_1200_webp/', '/disp/');
   else { const fig = el.closest('.pc'); if (fig) { fig.remove(); wall.figs = wall.figs.filter(f => f !== fig); countPrints(); } }
 };
-window.imgReady = el => { const fig = el.closest('.pc'); if (fig && el.naturalWidth) fig.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); };
+window.imgReady = el => {
+  // when a size doesn't exist Behance answers with a blank 1400×500 card instead of an error: treat it as one
+  if (el.naturalWidth === 1400 && el.naturalHeight === 500 && /behance\.net\/project_modules\/(1400_webp|max_1200_webp)\//.test(el.src)) return imgFallback(el);
+  const fig = el.closest('.pc'); if (fig && el.naturalWidth) fig.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); };
 const countPrints = () => { $('#sImg').textContent = `${wall.figs.length} ${wall.figs.length === 1 ? 'piece' : 'pieces'}`; };
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { root: scrollEl, rootMargin: '0px 0px -8% 0px' });
 function buildWall(p) {
@@ -827,12 +840,18 @@ function accentOf(p, cb) {
   im.onerror = () => cb(fall);
   im.src = /^https?:/.test(f) ? f : 'img/' + f;
 }
+// titles as lettering: every word stays whole, every letter gets its own tilt
+function blobText(el, txt, star) {
+  el.classList.add('blob'); el.setAttribute('aria-label', txt);
+  el.innerHTML = txt.split(/\s+/).map(w => '<span class="w">' + [...w].map(ch => '<span>' + esc(ch) + '</span>').join('') + '</span>').join(' ') +
+    (star ? '<svg class="star" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,2 61,37 98,37 68,59 79,95 50,73 21,95 32,59 2,37 39,37"/></svg>' : '');
+}
 function openProject(i) {
   if (openPanel) { setOpen(openPanel, false); openPanel = null; }
   S.sel = i; setHover(-1);
   const p = P[i];
   $('#sCount').textContent = `${String(i + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}`;
-  $('#sTitle').textContent = p.name;
+  blobText($('#sTitle'), p.name, true);
   $('#sMeta').innerHTML = `<span>${esc(p.client)}</span><span>${esc(p.year)}</span><span>${esc(p.role)}</span>`;
   $('#sStory').innerHTML = `<div><dt>Context</dt><dd>${esc(p.context)}</dd></div><div><dt>What I did</dt><dd>${esc(p.did)}</dd></div><div><dt>Why it works</dt><dd>${esc(p.why)}</dd></div>`;
   const link = $('#sLink'); link.hidden = !p.url; if (p.url) link.href = p.url;
@@ -843,7 +862,7 @@ function openProject(i) {
   });
   buildWall(p);
   let j = i; do { j = mod(j + 1, N); } while (!match(P[j]));          // the page ends on the next project
-  $('#sNextName').textContent = P[j].name; $('#sNextImg').src = /^https?:/.test(P[j].images[0]) ? P[j].images[0] : 'img/' + P[j].images[0];
+  blobText($('#sNextName'), P[j].name); $('#sNextImg').src = /^https?:/.test(P[j].images[0]) ? P[j].images[0] : 'img/' + P[j].images[0];
   zoomTo(-1); scrollEl.scrollTop = 0; $('#sProg').style.transform = 'scaleX(0)';
   setTimeout(() => scrollEl.focus({ preventScroll: true }), 60);
   sheet.classList.remove('open'); void sheet.offsetWidth;   // replay the entrance when stepping between projects
@@ -970,24 +989,27 @@ setInterval(() => { cl.classList.add('out'); setTimeout(() => { cl.textContent =
 
 /* ---------- intro ---------- */
 const pct = $('#pct'), intro = $('#intro'), t0 = performance.now();
-let shown = 0, sprayF = 0;
-const sprayB = reduce ? null : $('#sprayBlur'), sprayN = $('#sprayNoise');
-function sprayOut() {                                             // …and blows away when it is done
-  const s0 = performance.now();
-  (function go() { const k = Math.min(1, (performance.now() - s0) / 900); sprayB.setAttribute('stdDeviation', (2.5 + k * k * 60).toFixed(2)); if (k < 1) requestAnimationFrame(go); })();
-}
+let shown = 0;
+const digs = [...pct.children];
+{ $('#inGhost').textContent = P.map(p => p.name + (p.client ? ', ' + p.client : '') + ' ' + p.year).join(' / ') + '.'; }
+const setNum = n => { const v = String(n).padStart(3, '0'); digs.forEach((d, i) => { if (d.textContent !== v[i]) d.textContent = v[i]; }); };
 (function load() {
   const cap = Math.min(1, (performance.now() - t0) / 1500);       // never faster than the disc spin-up
   shown += (Math.min(loaded, cap) - shown) * 0.2;
-  pct.textContent = String(Math.round(shown * 100)).padStart(3, '0');
-  if (sprayB) {                                                   // the number starts as a cloud of spray and tightens as the work loads
-    sprayB.setAttribute('stdDeviation', (2.5 + (1 - shown) * (1 - shown) * 34 + Math.sin(performance.now() / 300) * 1.2).toFixed(2));
-    if (++sprayF % 5 === 0) sprayN.setAttribute('seed', sprayF);  // the grit keeps moving, like the grain everywhere else
+  setNum(Math.round(shown * 100));
+  if (!reduce) {                                                  // focus racks across the digits: each one drifts soft and snaps sharp on its own time
+    const n = performance.now() / 1000, em = pct.offsetHeight || 300;
+    digs.forEach((d, i) => {
+      const w = Math.sin(n * 1.7 + i * 2.1) * 0.6 + Math.sin(n * 0.63 + i * 4.3) * 0.4;      // -1..1
+      const soft = Math.pow(Math.max(0, w), 1.5);                 // sharp half the time, then a slow breath out of focus
+      d.style.filter = 'blur(' + (soft * (1.2 + (1 - shown) * 3)).toFixed(1) + 'px)';
+    });
   }
   $('#bar').style.transform = 'scaleX(' + shown + ')'; $('#inItem').textContent = P[Math.min(N - 1, Math.floor(shown * N))].name;
   if (shown > 0.995 || performance.now() - t0 > 12000) {
-    pct.textContent = '100';
-    intro.classList.add('done'); S.started = true; loadSlides(); if (sprayB) sprayOut();
+    setNum(100);
+    intro.classList.add('done'); S.started = true; loadSlides();
+    digs.forEach(d => { d.style.filter = ''; });
     setTimeout(() => document.body.classList.remove('loading'), reduce ? 0 : 1300);
     setTimeout(hideHint, 9000);
   } else requestAnimationFrame(load);
