@@ -260,7 +260,9 @@ tex('retro-about-face-v2.png', t => { face.material.map = t; face.material.needs
 const me = new THREE.Group(); me.visible = false; me.position.z = 0.5; centre.add(me);
 const headP = new THREE.Vector3(), headQ = new THREE.Vector3();
 const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
-const meU = { uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.012, 0.085) } };   // face centre x, y, pixel size, front z
+const lookU = { value: new URLSearchParams(location.search).get('look') === 'dots' ? 0 : 1 };   // 1 = light and shadow built out of fine grain, 0 = the halftone screens; press G to compare
+addEventListener('keydown', e => { if (e.key === 'g' || e.key === 'G') lookU.value = 1 - lookU.value; });
+const meU = { uLook: lookU, uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.012, 0.085) } };   // face centre x, y, pixel size, front z
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
@@ -268,11 +270,12 @@ const meMat = new THREE.ShaderMaterial({
     void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vP = position; vNo = normal;
       float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k;   // big head, on purpose
       vec4 mv = modelViewMatrix * vec4(p, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
     void main(){
-      vec3 c = texture2D(uMap, vUv).rgb;
+      vec3 c = texture2D(uMap, vUv).rgb, c0 = c;
       c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.5);
       c = floor(c * 4. + .5) / 4.;                                                     // posterise: flattens blurry texture
       vec3 n = normalize(vN);
@@ -289,6 +292,15 @@ const meMat = new THREE.ShaderMaterial({
       col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16;                // grain, 12 fps like the room
       float rim = pow(1. - max(dot(n, vV), 0.), 2.6);
       col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
+      // the grain look: no screens, no posterising. Each pixel flips a coin weighted by the light, so shadow and highlight are built out of noise and the volume reads
+      vec2 gp = floor(gl_FragCoord.xy / 1.5) + mod(floor(uT * 6.), 61.) * vec2(17., 5.);
+      float gA = gh(gp), gB = gh(gp + 191.7);
+      float gsh = smoothstep(.8, .16, d), ghi = smoothstep(.76, 1., d);
+      vec3 gcol = mix(vec3(dot(c0, vec3(.299, .587, .114))), c0, 1.2);
+      gcol = mix(gcol, mix(vec3(.05, .06, .2), vec3(.02, .02, .09), uTh), step(gA, gsh * gsh * .88));
+      gcol = mix(gcol, mix(gcol, vec3(1., .98, .93), .6), step(gB, ghi * .3));
+      gcol += mix(vec3(1., .9, 0.) * .2, vec3(.35, .55, 1.) * .9, uTh) * rim * step(gA, rim * 1.4);
+      col = mix(col, gcol, uLook);
       // the face is a mosaic on purpose: flat square pixels that keep reshuffling and crumble at the edge
       vec2 fp = vec2(atan(vP.x - uFace.x, vP.z - uFace.w) * .105, vP.y);            // unrolled around the head, so the pixels stay square from any side
       vec2 fcell = floor(fp / uFace.z), fcc = (fcell + .5) * uFace.z;
@@ -311,6 +323,7 @@ const mask = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderM
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `varying vec2 vUv; uniform float uT, uVis;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main(){
       vec2 g = vec2(15., 18.);
       float row = floor(vUv.y * g.y), slip = step(.9, hash(vec2(row, floor(uT * 7.)))) * (hash(vec2(row * 3.1, floor(uT * 7.))) - .5) * 5.;   // glitch: a row slips sideways
@@ -587,6 +600,15 @@ const LINES = [
   ['I am ready', 'to face any brief', 'ever.'],
   ['Scroll down.', "It's a", 'portfolio.'],
   ['Did I stutter?', 'No Comic Sans.'],
+  ['I understand nothing.', 'Love the brief.'],
+  ['Parkour!', '...to the next', 'project.'],
+  ['It is your birthday.', 'Set in Helvetica.'],
+  ['Worst.', 'Brief.', 'Ever.'],
+  ["I didn't do it.", 'The client did.'],
+  ['Mmm...', 'negative space.'],
+  ["Everything's", 'coming up Nano!'],
+  ["D'oh!", 'Wrong artboard.'],
+  ["It's not a typo.", "It's a perfectly", 'cromulent word.'],
 ];
 let bubOff = 0, lineI = 0, bubT = 0, hovT = 0;
 function setLines(ls) {
@@ -657,9 +679,13 @@ function frame() {
     // the CD lies down and becomes the turntable under my feet
     cdTilt.rotation.set(-1.34 + S.py * 0.12, 0, 0);
     cdTilt.position.set(0, ME_Y - ME_H / 2 * ME_SCALE - 0.02, me.position.z);
-    S.jel = (S.jel || 0) * 0.95; const jw = 1 + Math.sin(t * 28) * 0.25 * S.jel;      // it wobbles when you poke it
-    jello.visible = !!jello.userData.ok && S.meIn > 0.9;
-    jello.position.set(-1.55, cdTilt.position.y + 0.33, cdTilt.position.z + 0.85); jello.quaternion.copy(camera.quaternion); jello.scale.set(jw, 2 - jw, 1);
+    propU.uTh.value = S.th; propU.uT.value = t;
+    for (const pr of props) {                                           // each one stands on the disc, faces you, and wobbles when poked
+      pr.w *= 0.95; const jw = 1 + Math.sin(t * 28) * 0.25 * pr.w, sz = pr.d.s * (S.hover === -3 - pr.mesh.userData.prop ? 1.1 : 1);
+      pr.mesh.visible = pr.ok && S.meIn > 0.9;
+      pr.mesh.position.set(pr.d.at[0], pr.d.at[1], 0).applyEuler(cdTilt.rotation).add(cdTilt.position); pr.mesh.position.y += sz * 0.4;
+      pr.mesh.quaternion.copy(camera.quaternion); pr.mesh.scale.set(sz * jw, sz * (2 - jw), 1);
+    }
   }
 
   // cards
@@ -762,15 +788,76 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-/* ---------- easter egg: somebody put a stapler in jello ---------- */
-const jello = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ transparent: true, fog: false, depthWrite: false }));
-jello.visible = false; centre.add(jello);
-new THREE.TextureLoader().load('data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 100 100"><ellipse cx="50" cy="87" rx="45" ry="8" fill="#fff" stroke="#121216" stroke-width="3"/><g transform="rotate(-12 50 62)"><rect x="29" y="66" width="44" height="6" rx="2" fill="#121216"/><path d="M29 64L66 51Q75 49 75 57V64Z" fill="#e23b2e" stroke="#121216" stroke-width="2.5" stroke-linejoin="round"/></g><path d="M13 85C13 40 30 21 50 21C70 21 87 40 87 85Z" fill="#ffd21f" fill-opacity=".6" stroke="#121216" stroke-width="3" stroke-linejoin="round"/><path d="M25 46Q29 33 40 28" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`), t => {
-  t.colorSpace = THREE.SRGBColorSpace; jello.material.map = t; jello.material.needsUpdate = true; jello.userData.ok = true;
+/* ---------- things left on my turntable: The Office and The Simpsons, printed with the same screens and ink line as me ---------- */
+const propU = { uTh: { value: 0 }, uT: { value: 0 } };
+const propMat = () => new THREE.ShaderMaterial({
+  fog: false, uniforms: { uMap: { value: null }, uTh: propU.uTh, uT: propU.uT, uLook: lookU },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float soft(vec2 p, float r){ float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .7854; s += texture2D(uMap, p + vec2(cos(an), sin(an)) * r).a + texture2D(uMap, p + vec2(cos(an + .39), sin(an + .39)) * r * .5).a; } return s / 16.; }
+    float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
+    void main(){
+      vec4 s = texture2D(uMap, vUv); float a = s.a, ring = 0., inn = 1.;
+      for (int i = 0; i < 12; i++) {                                       // the flat drawing has no line of its own: the ink outline is grown from its silhouette
+        vec2 o = vec2(cos(float(i) * .5236), sin(float(i) * .5236));
+        ring = max(ring, texture2D(uMap, vUv + o * .026).a); inn = min(inn, texture2D(uMap, vUv + o * .06).a);
+      }
+      float thin = 0.; for (int i = 0; i < 12; i++) thin = max(thin, texture2D(uMap, vUv + vec2(cos(float(i) * .5236), sin(float(i) * .5236)) * .011).a);
+      if (max(a, mix(ring, thin, uLook)) < .5) discard;
+      vec3 col = mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh);       // outline: ink on paper, chalk in the dark (a hairline in the grain look)
+      if (a >= .5) {
+        vec3 c = s.rgb; c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.4); c = floor(c * 4. + .5) / 4.;
+        float d = clamp(1. - vUv.x * .6 + (vUv.y - .5) * .5, 0., 1.);     // lit from the top left
+        float lum = dot(c, vec3(.299, .587, .114)) * mix(.6, 1., smoothstep(.25, .7, d));
+        float r1 = sqrt(clamp(1. - lum, 0., 1.)) * .8;
+        float k1 = 1. - smoothstep(r1 - .08, r1 + .08, screen(gl_FragCoord.xy, .262, 6.));
+        col = mix(mix(vec3(.945, .933, .902), c, .55), c * .78, k1);
+        float sh = smoothstep(.62, .3, d);
+        float k2 = (1. - smoothstep(sh * .72 - .07, sh * .72 + .07, screen(gl_FragCoord.xy + 2.5, .785, 6.))) * step(.03, sh);
+        col = mix(col, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), k2 * .86);
+        col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * (1. - inn) * .45;   // the same rim light
+        // the grain look: the flat drawing is given a body. Its silhouette is read as a soft relief (thick in the middle, falling away at the rim), lit from the top left, and the light is laid down as noise
+        vec2 l = normalize(vec2(-.62, .78));
+        float bev = soft(vUv + l * .075, .06) - soft(vUv - l * .075, .06);                     // towards the light the edge is near: this side catches it
+        float gd = clamp(.56 - bev * 1.25 + dot(vUv - .5, l) * .55, 0., 1.);
+        vec2 gp = floor(gl_FragCoord.xy / 1.5) + mod(floor(uT * 6.), 61.) * vec2(17., 5.);
+        float gA = gh(gp), gB = gh(gp + 191.7);
+        float gsh = smoothstep(.62, .08, gd), ghi = smoothstep(.66, 1., gd);
+        vec3 gcol = mix(vec3(dot(s.rgb, vec3(.299, .587, .114))), s.rgb, 1.15);
+        gcol = mix(gcol, mix(vec3(.05, .06, .2), vec3(.02, .02, .09), uTh), step(gA, gsh * .9));
+        gcol = mix(gcol, vec3(1., .98, .93), step(gB, ghi * .55));
+        col = mix(col, gcol, uLook);
+      }
+      col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16 * (1. - uLook * .6);
+      gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
+    }`,
 });
-function pokeJello() {
-  S.jel = 1; say(['Jim.', 'My stapler.', 'In jello. Again.']);
-  $('b', tip).textContent = 'identity theft'; $('span', tip).textContent = 'is not a joke, Jim';
+// at = where it sits on the disc (x, depth: negative is towards you) · s = size · tip = on hover · after = on click · line = what I say
+const PROPS = [
+  { at: [-1.55, -0.87], s: 0.62, tip: ['wait.', 'is that a stapler?'], after: ['identity theft', 'is not a joke, Jim'], line: ['Jim.', 'My stapler.', 'In jello. Again.'],
+    svg: '<ellipse cx="50" cy="88" rx="44" ry="7" fill="#fff"/><path d="M14 86C14 42 30 22 50 22C70 22 86 42 86 86Z" fill="#ffd84a"/><g transform="rotate(-12 50 62)"><rect x="29" y="66" width="44" height="6" rx="2" fill="#1b1b22"/><path d="M29 64L66 51Q75 49 75 57V64Z" fill="#e23b2e"/></g><path d="M14 86C14 42 30 22 50 22C70 22 86 42 86 86Z" fill="#ffd84a" fill-opacity=".38"/><path d="M25 47Q29 34 40 29" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>' },
+  { at: [1.5, -0.95], s: 0.52, tip: ['a mug', 'read it'], after: ['he bought it', 'for himself'], line: ["World's best boss.", 'It says so', 'on the mug.'],
+    svg: '<path d="M66 40h8a13 13 0 0 1 0 26h-8v-8h7a5 5 0 0 0 0-10h-7Z" fill="#fff"/><path d="M26 26h42v50a8 8 0 0 1-8 8H34a8 8 0 0 1-8-8Z" fill="#fff"/><ellipse cx="47" cy="27" rx="21" ry="5" fill="#5a3418"/><g font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="9" text-anchor="middle" fill="#1b1b22"><text x="47" y="50">WORLD’S</text><text x="47" y="61">BEST</text><text x="47" y="72">BOSS</text></g>' },
+  { at: [-0.8, -1.6], s: 0.5, tip: ['a beet', 'from a certain farm'], after: ['fact:', 'beets are underrated'], line: ['Bears. Beets.', 'Battlestar', 'Galactica.'],
+    svg: '<path d="M50 40C30 40 22 54 26 68C30 82 42 86 50 96C58 86 70 82 74 68C78 54 70 40 50 40Z" fill="#a3195b"/><path d="M48 42C40 30 30 24 24 10C36 14 46 24 50 40Z" fill="#3fae49"/><path d="M50 42C48 26 50 14 56 4C62 16 58 30 53 42Z" fill="#3fae49"/><path d="M52 42C60 32 68 26 80 18C76 30 66 38 55 44Z" fill="#3fae49"/><path d="M36 58Q44 54 50 60" fill="none" stroke="#7a0f43" stroke-width="2.5" stroke-linecap="round"/>' },
+  { at: [0.85, -1.6], s: 0.56, tip: ['a trophy', 'very prestigious'], after: ['category:', 'whitest sneakers'], line: ['And the Dundie', 'goes to...', 'this layout.'],
+    svg: '<rect x="28" y="78" width="44" height="16" rx="2" fill="#1b1b22"/><rect x="36" y="82" width="28" height="7" fill="#f2b632"/><rect x="45" y="60" width="10" height="20" fill="#f2b632"/><path d="M38 60L42 34H58L62 60Z" fill="#f2b632"/><circle cx="50" cy="24" r="9" fill="#f2b632"/><path d="M42 36L30 22l5-4L46 30Z M58 36L70 22l-5-4L54 30Z" fill="#f2b632"/>' },
+  { at: [1.8, 0.25], s: 0.46, tip: ['mmm...', 'donut'], after: ['is there anything', 'they can’t do?'], line: ['Mmm...', 'kerning.'],
+    svg: '<path fill-rule="evenodd" d="M50 14a36 36 0 1 0 0 72a36 36 0 1 0 0-72Z M50 40a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z" fill="#d99a4e"/><path fill-rule="evenodd" d="M50 18C68 16 84 30 82 50C84 62 74 66 70 74C60 84 40 82 32 74C22 70 16 60 18 50C16 32 32 16 50 18Z M50 40a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z" fill="#ff7eb6"/><g><rect x="30" y="33" width="9" height="3.4" rx="1.7" fill="#fff" transform="rotate(35 34 35)"/><rect x="58" y="26" width="9" height="3.4" rx="1.7" fill="#ffe14a" transform="rotate(-20 62 28)"/><rect x="68" y="46" width="9" height="3.4" rx="1.7" fill="#3f7bff" transform="rotate(70 72 48)"/><rect x="26" y="54" width="9" height="3.4" rx="1.7" fill="#3f7bff" transform="rotate(-50 30 56)"/><rect x="44" y="68" width="9" height="3.4" rx="1.7" fill="#fff" transform="rotate(10 48 70)"/><rect x="60" y="64" width="9" height="3.4" rx="1.7" fill="#ffe14a" transform="rotate(-40 64 66)"/><rect x="42" y="24" width="9" height="3.4" rx="1.7" fill="#3f7bff" transform="rotate(80 46 26)"/></g>' },
+];
+const props = PROPS.map((d, k) => {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), propMat());
+  mesh.visible = false; mesh.userData.prop = k; centre.add(mesh);
+  const pr = { d, mesh, ok: false, w: 0 };
+  new THREE.TextureLoader().load('data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="-6 -6 112 112">' + d.svg + '</svg>'), t => { mesh.material.uniforms.uMap.value = t; pr.ok = true; });
+  return pr;
+});
+const propMeshes = props.map(p => p.mesh);
+function pokeProp(k) {
+  const pr = props[k]; pr.w = 1; say(pr.d.line);
+  $('b', tip).textContent = pr.d.after[0]; $('span', tip).textContent = pr.d.after[1];
 }
 
 /* ---------- pointer ---------- */
@@ -782,7 +869,7 @@ function pick(x, y) {
   const hit = ray.intersectObjects(hitMeshes, false).find(h => match(P[h.object.userData.i]));
   if (hit && hit.uv) { S.hu = hit.uv.x; S.hv = hit.uv.y; }
   if (hit) return hit.object.userData.i;
-  if (jello.visible && ray.intersectObject(jello, false)[0]) return -3;       // the easter egg
+  const ph = ray.intersectObjects(propMeshes, false)[0]; if (ph) return -3 - ph.object.userData.prop;   // -3 and below = the things on the turntable
   const f = face.visible && ray.intersectObject(face, false)[0];
   return f && f.uv && Math.hypot(f.uv.x - 0.5, f.uv.y - 0.5) < 0.42 ? -2 : -1;      // -2 = Nano himself
 }
@@ -808,7 +895,7 @@ function setHover(i, x, y) {
     canvas.classList.toggle('hot', i >= 0 || i <= -2);
     tip.classList.toggle('on', i >= 0 || i <= -2);
     if (i === -2) { $('b', tip).textContent = tx('that’s me'); $('span', tip).textContent = tx('click, I dare you'); }
-    if (i === -3) { $('b', tip).textContent = 'wait.'; $('span', tip).textContent = 'is that a stapler?'; }
+    if (i <= -3) { const pd = props[-3 - i].d; $('b', tip).textContent = pd.tip[0]; $('span', tip).textContent = pd.tip[1]; }
     if (i >= 0) { $('b', tip).textContent = P[i].name; $('span', tip).textContent = `${P[i].client} · ${P[i].year} — ${tx('open')}`; }
   }
   if (i >= 0 || i <= -2) tip.style.transform = `translate(${Math.min(x + 16, innerWidth - tip.offsetWidth - 8)}px,${y + 18}px)`;
@@ -830,7 +917,7 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', e => {
   if (!dragging && moved <= 6) {
     const i = pick(e.clientX, e.clientY);
-    if (i >= 0 && i !== S.sel) openProject(i); else if (S.sel >= 0 || openPanel) closeAll(); else if (i === -2) pokeFace(e.clientX, e.clientY); else if (i === -3) pokeJello();
+    if (i >= 0 && i !== S.sel) openProject(i); else if (S.sel >= 0 || openPanel) closeAll(); else if (i === -2) pokeFace(e.clientX, e.clientY); else if (i <= -3) pokeProp(-3 - i);
   }
   down = null; dragging = false; canvas.classList.remove('drag');
 });
