@@ -336,11 +336,6 @@ const shades = (() => {
   x.globalAlpha = 1; x.shadowColor = BLUE; x.shadowBlur = 28;
   L.forEach(pts => { path(pts, 0); x.fill(); x.fill(); });                                                                                    // the lenses, soft at the edge like a spray pass
   x.shadowBlur = 0; x.strokeStyle = BLUE;
-  C.forEach(([cx, cy]) => { for (let k = 0; k < 4; k++) {                                                                                      // and the paint runs
-    const dx = cx + (k - 1.5) * 58 + r() * 26, y0 = cy + 50, len = 70 + R() * R() * 330, lw = 7 + R() * 7;
-    x.lineWidth = lw; x.beginPath(); x.moveTo(dx, y0); x.lineTo(dx + r() * 3, y0 + len); x.stroke();
-    x.beginPath(); x.arc(dx, y0 + len + lw * 0.3, lw * 0.72, 0, 7); x.fill();
-  } });
   x.strokeStyle = x.fillStyle = INKC;
   for (let n = 0; n < 2; n++) L.forEach(pts => { x.lineWidth = 19 - n * 6; path(pts, 9); x.stroke(); });                                         // marker frame, gone over twice
   for (let k = 0; k < 3; k++) { x.lineWidth = 20 - k * 3; x.beginPath(); x.moveTo(338 + r() * 8, 128 + k * 5 + r() * 6); x.quadraticCurveTo(384, 104 + k * 4 + r() * 8, 430 + r() * 8, 128 + k * 5 + r() * 6); x.stroke(); }
@@ -391,6 +386,44 @@ function decal(geo, O, yaw, roll, w, h, NX, NY, k) {
   for (let y = 0; y <= NY; y++) for (let x = 0; x <= NX; x++) { const q = y * (NX + 1) + x; v.copy(O).addScaledVector(rg, x * st - w / 2).addScaledVector(up, h / 2 - y * sy).addScaledVector(f, 0.004 - (D[q] > 1e8 ? 0 : D[q])); gp.setXYZ(q, v.x, v.y, v.z); }
   g.computeBoundingSphere(); return g;
 }
+/* graffiti on my clothes: tags sprayed on the shirt, the backpack and the shorts (the face stays clean) */
+const meTags = new THREE.Group(); meTags.visible = false;
+function tagMe(geo) {
+  const mk = (draw, O, yaw, roll, w) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const x = cv.getContext('2d'); x.lineJoin = x.lineCap = 'round'; draw(x);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const m = new THREE.Mesh(decal(geo, O, yaw, roll, w, w, 28, 28, 1.2), new THREE.ShaderMaterial({     // paint on cloth, not a sticker: it breaks up on the weave, wears thin in patches, takes the folds' shading and the same flat tones as the rest of me
+      uniforms: { map: { value: t }, uT: meU.uT }, transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; varying vec3 vP, vM; void main(){ vUv = uv; vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.); vM = mv.xyz; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform sampler2D map; uniform float uT; varying vec2 vUv; varying vec3 vP, vM;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+        void main(){
+          vec4 tx = texture2D(map, vUv);
+          vec2 q = vec2(vP.x + vP.z * .6, vP.y);
+          float weave = hash(floor(q * vec2(520., 700.))), worn = vn(q * 34.) * .65 + vn(q * 90.) * .35;
+          float a = tx.a * smoothstep(.22, .5, worn + tx.a * .25) * step(.2, weave + tx.a * .12) * (.8 + .2 * step(.5, hash(floor(q * 230.) + floor(uT * 5.))));
+          if (a < .02) discard;
+          vec3 n = normalize(cross(dFdx(vM), dFdy(vM))); n *= sign(n.z + 1e-5);
+          float lit = .62 + .38 * clamp(dot(n, normalize(vec3(.25, .55, .8))), 0., 1.);
+          vec3 c = tx.rgb * lit * (.86 + .22 * weave);
+          c = pow(floor(pow(c, vec3(1. / 2.2)) * 5. + .5) / 5., vec3(2.2));
+          gl_FragColor = vec4(c, a * .94);
+        }`,
+    })); m.renderOrder = 3; m.raycast = () => {}; meTags.add(m);
+  };
+  const word = (x, s, col, edge, px, cx, cy, rot) => { x.save(); x.translate(cx, cy); x.rotate(rot); x.font = `${px}px "Sedgwick Ave Display", "Covered By Your Grace", cursive`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeStyle = edge; x.lineWidth = px * 0.2; x.strokeText(s, 0, 0); x.fillStyle = x.strokeStyle = col; x.lineWidth = px * 0.035; x.fillText(s, 0, 0); x.strokeText(s, 0, 0); x.restore(); };
+  const star = (x, cx, cy, ro, col, edge) => { x.beginPath(); for (let k = 0; k <= 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5 + 0.2, rr = k % 2 ? ro * 0.46 : ro; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.strokeStyle = edge; x.lineWidth = ro * 0.3; x.stroke(); x.fillStyle = col; x.fill(); };
+  const drip = (x, col, dx, y0, len, lw) => { x.strokeStyle = x.fillStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(dx, y0); x.lineTo(dx, y0 + len); x.stroke(); x.beginPath(); x.arc(dx, y0 + len + lw * 0.3, lw * 0.75, 0, 7); x.fill(); };
+  const BLUE = '#1740ff', HOT = '#ff4d1c', YEL = '#ffe100', INKC = '#0a0a10', W = '#f6f2e6';
+  mk(x => { word(x, 'Nano', BLUE, W, 190, 250, 250, -0.12); drip(x, BLUE, 168, 300, 90, 11); drip(x, BLUE, 318, 296, 50, 9); star(x, 420, 120, 40, YEL, INKC);
+    x.strokeStyle = HOT; x.lineWidth = 13; x.beginPath(); x.moveTo(96, 372); x.quadraticCurveTo(260, 318, 430, 352); x.stroke(); }, new THREE.Vector3(TAGS.chest[0], TAGS.chest[1], 0), 0, 0, TAGS.chest[2]);
+  mk(x => { word(x, 'hola!', YEL, W, 170, 256, 230, 0.1); drip(x, YEL, 150, 280, 110, 11); drip(x, YEL, 352, 276, 60, 9); star(x, 110, 96, 38, HOT, W); star(x, 410, 400, 30, BLUE, W); }, new THREE.Vector3(TAGS.pack[0], TAGS.pack[1], 0), Math.PI, 0, TAGS.pack[2]);
+  mk(x => { star(x, 256, 230, 120, HOT, W); x.strokeStyle = W; x.lineWidth = 16; [[90, 400], [420, 90]].forEach(([a, b]) => { x.beginPath(); x.moveTo(a - 26, b - 26); x.lineTo(a + 26, b + 26); x.moveTo(a + 26, b - 26); x.lineTo(a - 26, b + 26); x.stroke(); }); }, new THREE.Vector3(TAGS.leg[0], TAGS.leg[1], 0), 0.2, 0.15, TAGS.leg[2]);
+  mk(x => { word(x, 'BA', BLUE, W, 260, 256, 250, -0.1); drip(x, BLUE, 200, 330, 80, 14); }, new THREE.Vector3(TAGS.seat[0], TAGS.seat[1], 0), Math.PI, 0, TAGS.seat[2]);
+  meTags.visible = true;
+}
+const TAGS = { chest: [0, 0.38, 0.36], pack: [0, 0.3, 0.36], leg: [0.1, -0.12, 0.15], seat: [-0.11, -0.27, 0.13] };   // where each one lands on the model: x, y, size
 /* scribbles: marker doodles that hang in the air round my head and get redrawn a few times a second */
 const scrib = (() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 640;
@@ -462,14 +495,14 @@ if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayB
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
   new THREE.TextureLoader().load('img/me.jpg', t => {
     t.flipY = false; t.needsUpdate = true; meU.uMap.value = t;
-    me.add(new THREE.Mesh(g, meLine), new THREE.Mesh(g, meMat)); me.add(shades); shades.fit(g);
+    me.add(new THREE.Mesh(g, meLine), new THREE.Mesh(g, meMat)); me.add(shades, meTags); shades.fit(g); Promise.resolve().then(() => fontsIn).then(() => tagMe(g));
     [0x0c2fd6, 0xf0401c, 0xffe600].forEach((c, k) => { const gm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false })); gm.visible = false; gm.raycast = () => {}; gm.renderOrder = -1 - k; meGhosts.push(gm); me.add(gm); });
     me.visible = true; face.material.opacity = 0;     // the flat face becomes the click target only
   });
 }).catch(() => {});
 
 /* ---------- cards ---------- */
-const AREA = 1.8;
+const AREA = 1.8, FW = 1.62, FH = 1.95, WIN = 1.44;   // every project is the same sticker: a white card, a square window for the cover, a strip for the facts
 const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const BSEG = 20;
 const unit = () => { const g = new THREE.PlaneGeometry(1, 1, BSEG, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.3); return g; };
@@ -513,8 +546,10 @@ const cards = P.map((p, i) => {
   const g = new THREE.Group();
   const back = new THREE.Mesh(unit(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide }));
   const img = new THREE.Mesh(unit(), new THREE.MeshBasicMaterial({ color: 0xdddad2, transparent: true }));
-  img.position.z = 0.012; img.userData.i = i;
-  const cv = new THREE.Group(); cv.add(back, img); cv.visible = false;      // the cover waits behind the title and pops out when you point at it
+  img.position.z = 0.012; img.userData.i = back.userData.i = i;
+  const flat = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })); m.visible = false; m.raycast = () => {}; return m; };
+  const lab = flat(), num = flat(); num.scale.set(0.46, 0.46, 1);      // the label tape with the facts, and the price-sticker with its number
+  const cv = new THREE.Group(); cv.add(back, img, lab, num); cv.visible = false;      // the cover waits behind the title and pops out when you point at it
   const ttl = new THREE.Mesh(unit(), new THREE.MeshBasicMaterial({ color: 0x0c2fd6, transparent: true, depthWrite: false }));
   ttl.userData.i = i; ttl.renderOrder = 2;
   const tg = new THREE.Group(); tg.visible = false;                         // the lettering has thickness: the same shape stacked backwards, so it turns like a solid thing
@@ -522,18 +557,19 @@ const cards = P.map((p, i) => {
   for (let k = 1; k <= 7; k++) { const m = new THREE.Mesh(ttl.geometry, side); m.position.z = -k * 0.032; m.raycast = () => {}; m.renderOrder = 1; tg.add(m); }
   tg.add(ttl); g.add(cv, tg); g.scale.setScalar(0.001); scene.add(g);
   const c = {
-    p, i, g, img, back, cv, ttl, tg, side, tw: 2, th: 1, rv: 0, tv: 1, hz: 0, colA: new THREE.Color(0x0c2fd6), colB: new THREE.Color(0x6d8bff), uSh: { value: new THREE.Color(INK) }, uAspT: { value: 2 },
+    p, i, g, img, back, lab, num, cv, ttl, tg, side, tw: 2, th: 1, rv: 0, tv: 1, hz: 0, colA: new THREE.Color(0x0c2fd6), colB: new THREE.Color(0x6d8bff), uSh: { value: new THREE.Color(INK) }, uAspT: { value: 2 },
     w: 1.5, h: 1.5, op: 1, s: 0, k: 2.6 + rnd() * 2.2,
     seed: rnd() * 100,
     drift: new THREE.Vector3((rnd() - 0.5) * 13, (rnd() - 0.5) * 6, (rnd() - 0.35) * 8),
     tilt: new THREE.Vector3((rnd() - 0.5) * 0.7, (rnd() - 0.5) * 1.0, (rnd() - 0.5) * 0.5),
     rot: new THREE.Vector3(), kc: 0,
   };
-  const size = () => { img.scale.set(c.w, c.h, 1); back.scale.set(c.w + 0.09, c.h + 0.09, 1); };
+  const size = () => { img.scale.set(c.w, c.h, 1); back.scale.set(c.w, c.h, 1); back.position.set(0.045, -0.045, 0); };      // a hard shadow in the project's colour, tight behind the cover
+  c.fit = ar => { c.w = Math.sqrt(1.5 * ar); c.h = Math.sqrt(1.5 / ar); size(); };     // never cropped: the cover keeps its own shape
   size(); c.size = size;
   tex(p.cover, t => {           // never crop: the plane takes the image's own ratio
     const ar = t.image.width / t.image.height;
-    c.w = Math.sqrt(AREA * ar); c.h = Math.sqrt(AREA / ar); size();
+    c.fit(ar);
     img.material.map = t; img.material.color.set(0xffffff); img.material.needsUpdate = true;
     const a = accentFrom(t.image);                                 // the title takes its colour from the cover
     if (a) {
@@ -545,7 +581,7 @@ const cards = P.map((p, i) => {
   });
   return c;
 });
-const hitMeshes = cards.flatMap(c => [c.ttl, c.img]);
+const hitMeshes = cards.flatMap(c => [c.ttl, c.img, c.back]);
 
 /* ---------- titles: every project is its own name in the lettering, drawn once on a canvas (white letters, black shadow: the shader colours them) ---------- */
 const TILT = [[-7, 0.02, 1.08], [6, 0.07, 1], [-4, -0.03, 1.1], [8, 0.05, 1], [-9, -0.05, 1.12], [5, 0.06, 1], [-6, -0.02, 1.06]];
@@ -585,6 +621,7 @@ async function buildTitle(c) {                       // a tag: one spray colour,
     });
     x.shadowBlur = 0; x.globalAlpha = 1;
   };
+  x.fillStyle = x.strokeStyle = '#000'; pass(F * 0.26, 0, 1, null); x.fillStyle = x.strokeStyle = '#fff';   // die-cut edge: the shader paints this white, so the tag reads over any cover
   pass(F * 0.1, F * 0.16, 0.45, null);                                                   // the cloud of paint round the stroke
   pass(F * 0.065, F * 0.025, 1, iw);
   const px = x.getImageData(0, 0, cvs.width, cvs.height).data, ink = (a, b) => px[(Math.round(b) * cvs.width + Math.round(a)) * 4 + 3] > 200;
@@ -601,8 +638,16 @@ async function buildTitle(c) {                       // a tag: one spray colour,
   c.ttl.material.map = c.side.map = t; c.ttl.material.needsUpdate = c.side.needsUpdate = true;
   c.tg.children.forEach(m => { m.visible = m === c.ttl; });                               // flat on the wall: no block letters behind it
   c.tg.visible = true;
+  const lc = document.createElement('canvas'); lc.width = 900; lc.height = 117; const y = lc.getContext('2d');     // label-maker tape: the facts, in the page's own mono
+  y.fillStyle = '#ffe100'; y.fillRect(0, 0, 900, 117); y.fillStyle = '#0a0a10'; y.textBaseline = 'middle'; y.font = '600 46px "IBM Plex Mono", monospace'; try { y.letterSpacing = '2px'; } catch (_) {}
+  let l1 = [c.p.client, c.p.year, c.p.role].filter(Boolean).join(' \u00b7 ').toUpperCase(); while (y.measureText(l1).width > 840 && l1.length > 4) l1 = l1.slice(0, -2) + '\u2026'; y.fillText(l1, 30, 62);
+  const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = t.anisotropy; c.lab.material.map = lt; c.lab.material.needsUpdate = true; c.lab.visible = true;
+  const nc = document.createElement('canvas'); nc.width = nc.height = 256; const z = nc.getContext('2d');           // price-sticker burst with the project's number
+  z.beginPath(); for (let k = 0; k < 28; k++) { const a = k * Math.PI / 14, rr = k % 2 ? 100 : 122; z.lineTo(128 + Math.cos(a) * rr, 128 + Math.sin(a) * rr); } z.closePath(); z.fillStyle = '#1740ff'; z.fill(); z.lineJoin = 'round'; z.strokeStyle = '#0a0a10'; z.lineWidth = 6; z.stroke();
+  z.fillStyle = '#fff'; z.textAlign = 'center'; z.textBaseline = 'middle'; z.font = '900 104px Archivo, Arial, sans-serif'; try { z.fontStretch = 'semi-condensed'; } catch (_) {} z.fillText(String(c.i + 1).padStart(2, '0'), 128, 136);
+  const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = t.anisotropy; c.num.material.map = nt; c.num.material.needsUpdate = true; c.num.visible = true;
 }
-const fontsIn = document.fonts && document.fonts.load ? document.fonts.load('120px "Sedgwick Ave Display"').catch(() => {}) : Promise.resolve();
+const fontsIn = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('120px "Sedgwick Ave Display"'), document.fonts.load('600 34px "IBM Plex Mono"'), document.fonts.load('900 104px Archivo')]).catch(() => {}) : Promise.resolve();
 Promise.race([fontsIn, new Promise(r => setTimeout(r, 4000))]).then(() => cards.forEach(buildTitle));
 
 /* ---------- living covers: animated GIFs, and a few cards that flip through their own gallery ---------- */
@@ -649,23 +694,37 @@ function tickCovers(c, t) {
     c.swap = false;
     let n = c.si; for (let k = 0; k < 4; k++) { n = (n + 1) % 4; if (c.slides[n]) break; }
     const s = c.slides[n]; if (!s) return; c.si = n;
-    c.w = Math.sqrt(AREA * s.ar); c.h = Math.sqrt(AREA / s.ar); c.size();
+    c.fit(s.ar);
     c.img.material.map = s.t; c.img.material.needsUpdate = true;
   }
 }
 
-/* halftone dissolve: cards break into shrinking print dots that turn ink blue */
+const farT = { value: 0 };
+/* halftone dissolve: cards break into shrinking print dots that turn ink blue. Distance uses the same language: a far cover is a coarse dot screen */
 for (const c of cards) {
-  c.uDis = { value: 1 }; c.uSeed = { value: c.seed }; c.uAsp = { value: 1 };
+  c.uDis = { value: 1 }; c.uSeed = { value: c.seed }; c.uAsp = { value: 1 }; c.uFar = { value: 0 };
   for (const m of [c.img.material, c.back.material]) {
     m.onBeforeCompile = sh => {
-      sh.uniforms.uDis = c.uDis; sh.uniforms.uSeed = c.uSeed; sh.uniforms.uAsp = c.uAsp;
+      sh.uniforms.uDis = c.uDis; sh.uniforms.uSeed = c.uSeed; sh.uniforms.uAsp = c.uAsp; sh.uniforms.uFar = c.uFar; sh.uniforms.uFt = farT;
       sh.vertexShader = 'varying vec2 vDu;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDu = uv;');
-      sh.fragmentShader = `varying vec2 vDu; uniform float uDis, uSeed, uAsp;
+      sh.fragmentShader = `varying vec2 vDu; uniform float uDis, uSeed, uAsp, uFar, uFt;
         float dh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float dn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(dh(i), dh(i + vec2(1., 0.)), f.x), mix(dh(i + vec2(0., 1.)), dh(i + vec2(1., 1.)), f.x), f.y); }
         ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        #ifdef USE_MAP
+        if (uFar > .01) {                                                       // far away it is a print screen: loose dots of its own colours, no sheet and no edge, closing up into the picture as it comes near
+          float fn = mix(46., 15., uFar);
+          vec2 fp = vec2(vDu.x * uAsp, vDu.y), fq = mat2(.7071, -.7071, .7071, .7071) * (fp * fn), fc = mat2(.7071, .7071, -.7071, .7071) * ((floor(fq) + .5) / fn);
+          vec2 fuv = vec2(fc.x / uAsp, fc.y);
+          if (fuv.x < 0. || fuv.x > 1. || fuv.y < 0. || fuv.y > 1.) discard;
+          vec3 cell = texture2D(map, fuv).rgb; float lum = dot(cell, vec3(.3, .59, .11));
+          float rad = mix(.78, .2 + .3 * (1. - lum) + .08 * dh(floor(fq) + uFt), smoothstep(0., .7, uFar));
+          if (length(fract(fq) - .5) > rad) discard;
+          cell = mix(vec3(lum), cell, 1.35);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * cell, smoothstep(0., .5, uFar));
+        }
+        #endif
         vec2 hq = mat2(.7071, -.7071, .7071, .7071) * (vec2(vDu.x * uAsp, vDu.y) * 26.);
         vec2 hc = floor(hq);
         float hThr = (vDu.x * .45 + (1. - vDu.y) * .55) * .62 + dn(hc * .33 + uSeed) * .38;
@@ -748,12 +807,12 @@ function target(c, t) {
     return 1.2;
   }
   if (S.mode === 'orbit') {
-    const ring = i % 2, n = Math.ceil(N / 2);
-    const a = (Math.floor(i / 2) / n) * Math.PI * 2 + ring * (Math.PI / n) + S.scroll;
-    const R = (aspect < 1 ? 3.1 : 5) + ring * 0.4;
-    tp.set(Math.sin(a) * R, (ring ? -1.5 : 1.5) + Math.sin(t * 0.6 + c.seed) * 0.12, Math.cos(a) * R);
-    tr.set(0, wrapPi(a) * 0.45, Math.sin(t * 0.4 + c.seed) * 0.02);
-    if (aspect < 1) sc = 0.8;
+    const two = N > 10, ring = two ? i % 2 : 0, n = two ? Math.ceil(N / 2) : N;      // a short selection is one tilted ring, like a halo: it passes over my head at the back and under my knees at the front, so it never hides me; everything adds a second ring tilted the other way, crossing the first
+    const a = (Math.floor(two ? i / 2 : i) / n) * Math.PI * 2 + ring * (Math.PI / n) + S.scroll;
+    const R = (aspect < 1 ? 2.9 : two ? 4.5 : 3.9) + ring * 0.4;      // close round me: one cluster, not pieces spread over the room
+    tp.set(Math.sin(a) * R, (ring ? 1.0 + Math.cos(a) * 0.9 : 0.7 - Math.cos(a) * 1.7) + Math.sin(t * 0.6 + c.seed) * 0.06, Math.cos(a) * R);
+    tr.set(0, Math.sin(a) * 0.55, Math.sin(t * 0.4 + c.seed) * 0.02);     // turned a little at the sides, flat to you at the back: never edge-on
+    sc = aspect < 1 ? 0.6 : two ? 0.62 : 0.72;
   } else if (S.mode === 'wall') {
     const cols = aspect > 1.45 ? 4 : aspect > 0.95 ? 3 : 2, rows = Math.ceil(N / cols);
     const gx = 2.55, gy = 2.15, Hh = Math.max(rows * gy, 8.6);
@@ -881,6 +940,7 @@ function frame() {
   }
 
   // cards
+  farT.value = reduce ? 0 : Math.floor(t * 8) * 1.7;
   for (const c of cards) {
     const born = THREE.MathUtils.clamp(S.intro * 2.2 - c.i * (1.1 / N), 0, 1);
     const sc = target(c, t) * ease(born);
@@ -898,10 +958,13 @@ function frame() {
     const disT = Math.max(1 - born, S.sel === c.i ? 1 : 0, on || S.sel >= 0 ? 0 : 1);
     c.uAsp.value = (c.w / c.h) || 1;
     c.uDis.value += (disT - c.uDis.value) * (1 - Math.exp(-(disT > c.uDis.value ? 3.2 : 2.2) * dt));
-    c.img.material.opacity = c.back.material.opacity = c.ttl.material.opacity = c.op;
-    c.img.material.depthWrite = c.back.material.depthWrite = c.op > 0.6;
+    const hf = 1 - 0.8 * c.hz;
+    c.img.material.opacity = c.back.material.opacity = c.op * hf; c.lab.material.opacity = c.num.material.opacity = c.op * hf * (1 - Math.min(1, c.uDis.value * 2));
+    const lw = THREE.MathUtils.clamp(c.w * 1.12, 1, 1.5); c.lab.scale.set(lw, lw * 0.13, 1); c.lab.position.set(0.06, -c.h / 2 - 0.03, 0.02); c.lab.rotation.z = -0.035;
+    c.num.position.set(c.w / 2 - 0.03, c.h / 2 - 0.03, 0.03); c.num.rotation.z = -0.2; c.back.material.color.copy(c.colA).multiplyScalar(0.5 - 0.3 * S.th); c.lab.material.color.setScalar(1 - 0.4 * S.th); c.num.material.color.setScalar(1 - 0.3 * S.th);   // in the dark the tape and the shadow are turned down, or they glow into blank squares
+    c.img.material.depthWrite = c.back.material.depthWrite = c.op * hf > 0.6;
     // the title is the card; the cover pops out from behind it when you point at it (the wall keeps covers up, titles as tags)
-    const hv = S.hover === c.i, rvT = hv || S.sel === c.i || S.mode === 'wall' ? 1 : 0;
+    const hv = S.hover === c.i, rvT = 1;
     c.rv += (rvT - c.rv) * (1 - Math.exp(-(rvT ? 12 : 7) * dt));
     c.tv += ((S.sel === c.i ? 0 : 1) - c.tv) * (1 - Math.exp(-9 * dt));
     if (t > heroNext) {                                             // where the words on the page are: titles step back when they drift over them
@@ -917,17 +980,20 @@ function frame() {
     }
     c.hz += (hzT - c.hz) * (1 - Math.exp(-5 * dt));
     const e = c.rv, dc = camera.position.distanceTo(c.g.position);
-    const ts = (1 - e * 0.5) * c.tv * (1 + (THREE.MathUtils.clamp(dc / camZ, 0.5, 1.6) - 1) * 0.6 * (1 - e)) * (1 - 0.3 * c.hz);   // near ones hold back, far ones stay readable
+    const farK = S.mode === 'wall' || hv || S.sel === c.i ? 0 : THREE.MathUtils.smoothstep(dc, camZ - 0.5, camZ + 3.6); c.uFar.value += (farK - c.uFar.value) * (1 - Math.exp(-5 * dt));
+    c.back.material.opacity *= 1 - c.uFar.value;
+    c.lab.material.opacity *= 1 - 0.7 * c.uFar.value; c.num.material.opacity *= 1 - 0.4 * c.uFar.value;
+    const ts = (1 - e * 0.3) * c.tv * (1 + (THREE.MathUtils.clamp(dc / camZ, 0.5, 1.6) - 1) * 0.6 * (1 - e)) * (1 - 0.3 * c.hz);   // near ones hold back, far ones stay readable
     c.cv.visible = e > 0.01; c.cv.scale.setScalar(Math.max(e, 0.001)); c.cv.rotation.z = (1 - e) * -0.4;
     c.tg.scale.set(Math.max(c.tw * ts, 0.001), Math.max(c.th * ts, 0.001), Math.max(ts, 0.001));
-    c.tg.position.set((-c.w / 2 + c.tw * 0.14) * e, (-c.h / 2 - c.th * 0.04) * e, 0.02 + e * 0.07);
+    c.tg.position.set((-c.w / 2 + c.tw * ts * 0.5 - 0.2) * e, (c.h / 2 - 0.02) * e, 0.02 + e * 0.07);   // the tag is slapped over the top-left corner of its sticker
     tQ.copy(c.g.quaternion).invert().multiply(camera.quaternion);    // it starts facing you, then turns as far as a solid word can and still be read: more at the edges of the room, and with the cursor
     const yw = THREE.MathUtils.clamp(-nx * 0.62 + S.px * 0.3 + Math.sin(t * 0.5 + c.seed) * 0.12, -0.85, 0.85) * (1 - e), pt = THREE.MathUtils.clamp(ny * 0.3 - S.py * 0.22, -0.45, 0.45) * (1 - e);
     tQ2.setFromEuler(tE.set(pt, yw, e * 0.06 + (1 - e) * Math.sin(t * 0.7 + c.seed) * 0.08 + (hv && !reduce ? (Math.floor(t * 9) % 2 ? 0.035 : -0.035) : 0)));
     c.tg.quaternion.copy(tQ).slerp(tQid, e).multiply(tQ2);
     c.ttl.material.opacity = c.side.opacity = c.op * (1 - 0.86 * c.hz); c.side.depthWrite = c.side.opacity > 0.6;
-    c.ttl.material.color.lerpColors(c.colA, c.colB, S.th); c.side.color.copy(c.ttl.material.color).multiplyScalar(0.42);
-    c.uSh.value.copy(c.colB).multiplyScalar(0.22 * S.th).lerp(cInk, 1 - S.th);
+    c.ttl.material.color.copy(c.colA); c.side.color.copy(c.ttl.material.color).multiplyScalar(0.42);
+    c.uSh.value.setRGB(1, 1, 1);
     c.g.renderOrder = S.sel === c.i ? 5 : 0;
     // bend: cards are curved sheets and flex harder the faster the room spins
     const kT = S.sel === c.i ? 0.02 : (S.mode === 'wall' ? 0.07 : 0.2) + Math.min(Math.abs(S.vel), 4) * 0.1;

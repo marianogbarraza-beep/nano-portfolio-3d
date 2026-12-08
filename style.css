@@ -96,6 +96,9 @@ body.loading .filters{transform:translateY(calc(-50% + 8px))}
 .copy,.hint{color:var(--mute)}
 .hint{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;transition:opacity .6s}
 .hint.gone{opacity:0}
+.br{display:flex;gap:8px;align-items:center}
+.listBtn{border:1px solid var(--ink);border-radius:99px;padding:8px 13px;font-weight:600;background:var(--paper);white-space:nowrap}
+.listBtn:hover{background:var(--ink);color:var(--paper)}
 .modes{display:flex;border:1px solid var(--ink);border-radius:99px;padding:2px;background:var(--paper)}
 .modes button{padding:5px 12px;border-radius:99px;font-weight:600;transition:background .25s,color .25s}
 .modes button.on{background:var(--ink);color:var(--paper)}
