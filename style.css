@@ -43,8 +43,8 @@ body.sheet-open .statement,body.sheet-open .filters,body.sheet-open .hint{opacit
 .brand{display:inline-flex;align-items:flex-start;transform:rotate(-5deg);color:var(--pop)}
 .brand b{font-size:34px;line-height:.9;filter:url(#inkS);padding:2px 3px;letter-spacing:-.045em}
 .brand sup{font:700 8px/1 var(--sans);margin-left:1px}
-.brand:hover b span{animation:inBob .5s ease-in-out infinite alternate}
-.brand:hover b span:nth-child(2n){animation-delay:-.25s}
+.brand:hover b span{animation:jig .5s steps(1,end) infinite}
+.brand:hover b span:nth-child(2n){animation-name:jig2}
 .clock{color:var(--mute)} .clock b{color:var(--ink);font-weight:600}
 .top nav{margin-left:auto;display:flex;gap:clamp(12px,2vw,28px)}
 .top nav button{font-weight:600;position:relative;padding:6px 0}
@@ -384,9 +384,9 @@ body.dark .themeIco .iSun{opacity:1;transform:none}
 .langs span{display:inline-flex;align-items:center;gap:8px}
 .flag{width:38px;height:34px;flex:none;overflow:visible;filter:url(#wob);transform:rotate(-6deg)}
 .langs span:nth-child(2) .flag{transform:rotate(5deg)}
-.flag path{fill:none;stroke:var(--ink);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
-.flag .f1{fill:#7cc4ff;stroke:none}.flag .f2{fill:var(--yellow);stroke:var(--ink);stroke-width:2}
-.flag .f3{fill:#2b4bff;stroke:none}.flag .f4{stroke:#fff;stroke-width:5}
+.flag path{fill:none;stroke:#121216;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.flag .f1{fill:#7cc4ff;stroke:none}.flag .f2{fill:var(--yellow);stroke:#121216;stroke-width:2}
+.flag .f3{fill:#2b4bff;stroke:none}
 .langs span:hover .flag{animation:jig .5s steps(1,end) infinite}
 
 /* speech bubble by my head: small, drawn in marker, so "Portfolio" stays the one loud thing */
@@ -461,3 +461,30 @@ body.dark .flag .f2{stroke:#121216}
 .statement .hWord:hover .star{animation-duration:1.2s}
 .statement .clients{width:max-content;max-width:100%}
 @media (prefers-reduced-motion:reduce){.statement *:hover,.statement .hWord:hover .blob span{animation:none}}
+/* flags: the line is always ink (never chalk), the pole goes grey in the dark; English is two small ones, US + UK */
+.flag .fr{stroke:#e8402a;stroke-width:4.3;stroke-linecap:butt}.flag .fw{stroke:#f7f3e3;stroke-linecap:butt}.flag .fd{stroke:#f7f3e3;stroke-width:3}
+.flag .fo{stroke-width:2.6}
+body.dark .flag .fp{stroke:#8d8d99}body.dark .flag .fo{stroke:#08080e;stroke-width:1.6}
+.flag.sm{width:30px;height:27px;transform:rotate(-7deg)}.flag.sm+.flag.sm{margin-left:-6px;transform:rotate(6deg) translateY(3px)}
+.langs span:hover .flag.sm+.flag.sm{animation-name:jig2}
+/* contact, tagged: a crown and a star on the title, the line written with a can, the mail underlined in spray that runs, the links as four tags */
+.gHead{position:relative;margin-top:34px}
+.gCrown{position:absolute;left:.5em;top:-30px;width:46px;height:30px;fill:var(--yellow);stroke:#121216;stroke-width:5;stroke-linejoin:round;transform:rotate(-9deg);filter:url(#wob);overflow:visible}
+.gStar{width:34px;height:34px;fill:var(--yellow);stroke:#121216;stroke-width:6;stroke-linejoin:round;align-self:flex-start;animation:inSpin 9s linear infinite}
+#contact h2.gTag{font:400 clamp(26px,3.3vw,40px)/1.02 'Sedgwick Ave Display','Covered By Your Grace',cursive;font-stretch:100%;text-transform:none;letter-spacing:0;max-width:17em;transform:rotate(-1.5deg);transform-origin:left;margin-bottom:22px;text-wrap:balance}
+#contact .mail{position:relative;display:inline-block;text-decoration:none;margin-bottom:44px;max-width:100%}
+.gSpray{position:absolute;left:-2%;top:calc(100% - 2px);width:104%;height:34px;overflow:visible;fill:none;stroke:var(--yellow);stroke-width:7;stroke-linecap:round;filter:url(#wob);pointer-events:none}
+.gSpray path{vector-effect:non-scaling-stroke}.gSpray .dr{stroke-width:3.5}
+body:not(.dark) .gSpray{stroke:var(--hot)}
+.gScr{margin-top:-30px}
+#contact .rows.links{border-top:0}
+#contact .rows.links li{border-bottom:1px dashed var(--line);padding:12px 0}
+#contact .rows.links b{font:400 28px/1 'Sedgwick Ave Display','Covered By Your Grace',cursive;font-stretch:100%;text-transform:none;justify-self:start;display:inline-block;transform:rotate(-3deg);color:var(--pop)}
+#contact .rows.links li:nth-child(2) b{color:var(--hot);transform:rotate(2deg)}
+#contact .rows.links li:nth-child(3) b{color:var(--ink);transform:rotate(-2deg)}
+#contact .rows.links li:nth-child(4) b{color:var(--hot);transform:rotate(3deg)}
+#contact .rows.links li:nth-child(4n+1) b{color:var(--pop)}
+#contact .rows.links a:hover b{color:var(--yellow);animation:jig .5s steps(1,end) infinite}
+body:not(.dark) #contact .rows.links a:hover b{color:var(--blue)}
+#contact .mail:hover .gSpray,.gHead:hover .gCrown{animation:jig2 .5s steps(1,end) infinite}
+@media (prefers-reduced-motion:reduce){.gStar,.gCrown,.gSpray,#contact .rows.links b{animation:none!important}}

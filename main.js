@@ -474,7 +474,7 @@ const meGhosts = [], yAxis = new THREE.Vector3(0, 1, 0);
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
   vertexShader: 'uniform float uT; void main(){ vec3 p = position; float w = .011 + .006 * sin(p.y * 21. + p.x * 13. + floor(uT * 5.) * 2.1) + .003 * sin(p.y * 67. + p.z * 31.); gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * w, 1.); }',   // drawn with a marker: the line swells, thins and is redrawn a few times a second
-  fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh), vec3(2.2)), 1.); }',
+  fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.2, .34, 1.), uTh), vec3(2.2)), 1.); }',   // ink on paper; in the dark the line is the room's blue, not chalk
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
   const dv = new DataView(buf), nv = dv.getUint32(0, true), ni = dv.getUint32(4, true);
@@ -1107,7 +1107,7 @@ const propMat = () => new THREE.ShaderMaterial({
       }
       float thin = 0.; for (int i = 0; i < 12; i++) thin = max(thin, texture2D(uMap, vUv + vec2(cos(float(i) * .5236), sin(float(i) * .5236)) * .011).a);
       if (max(a, mix(ring, thin, uLook)) < .5) discard;
-      vec3 col = mix(vec3(.07, .07, .09), vec3(.95, .93, .9), uTh);       // outline: ink on paper, chalk in the dark (a hairline in the grain look)
+      vec3 col = mix(vec3(.07, .07, .09), vec3(.2, .34, 1.), uTh);       // outline: ink on paper, the room's blue in the dark (a hairline in the grain look)
       if (a >= .5) {
         vec3 c = s.rgb; c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.4); c = floor(c * 4. + .5) / 4.;
         float d = clamp(1. - vUv.x * .6 + (vUv.y - .5) * .5, 0., 1.);     // lit from the top left
