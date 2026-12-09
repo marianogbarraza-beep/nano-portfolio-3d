@@ -454,3 +454,10 @@ body.loading .wallTag,body.sheet-open .wallTag,body[data-mode=wall] .wallTag{opa
 /* flags keep their white in the dark: a cream body under the stripes, and the lines drawn in dark ink over it */
 .flag .f0{fill:#f7f3e3;stroke:none}
 body.dark .flag .f2{stroke:#121216}
+/* the hero dances too: every piece of it jitters under the cursor, like the rest of the lettering */
+.statement h1 i,.statement .hWord,.statement .hFoot em,.statement .hFoot u,.statement .clients{pointer-events:auto;cursor:default}
+.statement h1 i:hover,.statement .hWord:hover .blob span,.statement .hFoot em:hover,.statement .clients.who:hover,.reach .reachMail:hover{animation:jig .5s steps(1,end) infinite}
+.statement .hWord:hover .blob span:nth-child(2n),.statement .hFoot u:hover,.statement .clients:not(.who):hover{animation:jig2 .5s steps(1,end) infinite}
+.statement .hWord:hover .star{animation-duration:1.2s}
+.statement .clients{width:max-content;max-width:100%}
+@media (prefers-reduced-motion:reduce){.statement *:hover,.statement .hWord:hover .blob span{animation:none}}
