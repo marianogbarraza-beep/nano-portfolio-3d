@@ -1449,7 +1449,25 @@ addEventListener('keydown', e => {
   if (S.sel >= 0 && e.key === 'ArrowLeft') step(-1);
 });
 
-$('#index').innerHTML = P.map((p, i) => `<li><button data-i="${i}"><span>${String(i + 1).padStart(2, '0')}</span><b>${esc(p.name)}</b><i>${esc(p.client)} · ${esc(p.year)}</i></button></li>`).join('');
+// the list, tagged: each family of work gets a sprayed heading, the picks get a star, and the cover peeks out under the cursor like a sticker
+const IXG = { top: ['The big ones', 'var(--pop)'], google26: ['Google ’26', 'var(--hot)'], more: ['Campaigns', 'var(--yellow)'], play: ['Play', 'var(--pop)'], photo: ['Photo', 'var(--hot)'] };
+const ixSrc = f => /^https?:/.test(f) ? f : (typeof B64 !== 'undefined' && B64[f]) || 'img/' + f;
+$('#index').innerHTML = P.map((p, i) => {
+  const g = p.group || 'top', head = i === 0 || (P[i - 1].group || 'top') !== g, n = P.filter(q => (q.group || 'top') === g).length;
+  return (head ? `<li class="ixH" style="--c:${IXG[g][1]}"><em>${IXG[g][0]}</em><u>${String(n).padStart(2, '0')}</u></li>` : '') +
+    `<li style="--c:${IXG[g][1]}"><button data-i="${i}"><span>${String(i + 1).padStart(2, '0')}</span><b>${esc(p.name)}${p.featured ? '<svg class="ixStar" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,2 61,37 98,37 68,59 79,95 50,73 21,95 32,59 2,37 39,37"/></svg>' : ''}</b><i>${esc(p.client)} · ${esc(p.year)}</i></button></li>`;
+}).join('');
+{
+  const peek = document.createElement('div'); peek.id = 'ixPeek'; peek.setAttribute('aria-hidden', 'true'); peek.innerHTML = '<img alt=""><s></s>'; document.body.appendChild(peek);
+  const im = peek.firstChild; let cur = -1;
+  $('#index').addEventListener('pointermove', e => {
+    const b = e.target.closest('button'); if (!b || e.pointerType === 'touch') { peek.classList.remove('on'); return; }
+    const i = +b.dataset.i; if (i !== cur) { cur = i; im.src = ixSrc(P[i].cover); peek.style.setProperty('--r', (i % 2 ? 5 : -6) + (i % 3) + 'deg'); }
+    peek.style.left = Math.min(e.clientX + 26, innerWidth - 250) + 'px'; peek.style.top = (e.clientY + 240 > innerHeight ? e.clientY - 200 : e.clientY + 24) + 'px'; peek.classList.add('on');
+  });
+  $('#index').addEventListener('pointerleave', () => peek.classList.remove('on'));
+  $('#index').addEventListener('click', () => peek.classList.remove('on'));
+}
 $('#index').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.filter = 'all'; markFilter(); openProject(+b.dataset.i); } });
 
 /* ---------- filters / modes ---------- */

@@ -488,3 +488,29 @@ body:not(.dark) .gSpray{stroke:var(--hot)}
 body:not(.dark) #contact .rows.links a:hover b{color:var(--blue)}
 #contact .mail:hover .gSpray,.gHead:hover .gCrown{animation:jig2 .5s steps(1,end) infinite}
 @media (prefers-reduced-motion:reduce){.gStar,.gCrown,.gSpray,#contact .rows.links b{animation:none!important}}
+/* the list, with some attitude */
+#index li.ixH{display:flex;align-items:flex-end;gap:10px;margin:34px 0 6px;padding-bottom:8px;border-bottom:2px solid var(--c)}
+#index li.ixH:first-child{margin-top:6px}
+#index li.ixH em{font:400 34px/.9 'Sedgwick Ave Display','Covered By Your Grace',cursive;font-style:normal;color:var(--c);transform:rotate(-3deg);transform-origin:left bottom;display:inline-block}
+#index li.ixH u{text-decoration:none;font:600 10px/1 var(--mono);color:#121216;background:var(--c);padding:4px 6px 3px;border-radius:99px;margin-bottom:6px;transform:rotate(6deg)}
+body:not(.dark) #index li.ixH{--c:var(--blue)!important}
+body:not(.dark) #index li.ixH u{color:#fff}
+#index li button{position:relative;padding:11px 0;border-bottom-style:dashed}
+#index li button b{display:flex;align-items:center;gap:8px}
+.ixStar{width:15px;height:15px;flex:none;fill:var(--yellow);stroke:#121216;stroke-width:7;stroke-linejoin:round;transform:rotate(-10deg)}
+#index li button span{transition:color .2s}
+#index li button:hover span{color:var(--ink)}
+#index li button:hover b{transform:translateX(10px) rotate(-1.2deg);color:var(--c)}
+body:not(.dark) #index li button:hover b{color:var(--blue)}
+#index li button:hover i{color:var(--ink)}
+#index li button:hover .ixStar{animation:inSpin 1.2s linear infinite}
+#index li button::after{content:"";position:absolute;left:38px;right:40%;bottom:6px;height:9px;background:var(--yellow);opacity:0;transform:rotate(-.6deg) scaleX(0);transform-origin:left;transition:transform .35s var(--ease),opacity .2s;z-index:-1;filter:url(#wob)}
+body.dark #index li button::after{background:var(--c);opacity:0}
+#index li button:hover::after{opacity:.55;transform:rotate(-.6deg) scaleX(1)}
+#index{position:relative;z-index:0}
+#ixPeek{position:fixed;z-index:60;width:220px;pointer-events:none;opacity:0;transform:rotate(var(--r,-5deg)) scale(.7);transition:opacity .18s,transform .3s var(--ease)}
+#ixPeek.on{opacity:1;transform:rotate(var(--r,-5deg)) scale(1)}
+#ixPeek img{display:block;width:100%;max-height:200px;object-fit:contain;object-position:left top;box-shadow:6px 6px 0 #121216}
+#ixPeek s{position:absolute;left:50%;top:-9px;width:74px;height:20px;margin-left:-37px;background:var(--yellow);opacity:.92;transform:rotate(-4deg)}
+@media (hover:none){#ixPeek{display:none}}
+@media (prefers-reduced-motion:reduce){#index li button:hover .ixStar{animation:none}}
