@@ -53,6 +53,7 @@ window.NANO_ES = {
   "2026–Now": "2026–Hoy",
   "Education": "Formación",
   "Bachelor’s degree · Visual Communication Design": "Licenciatura · Diseño de Comunicación Visual",
+  "AI image generation · AI production design workflows": "Generación de imágenes con IA · Flujos de production design con IA", "In-house courses": "Cursos internos",
   "Photography & Retouching": "Fotografía y retoque",
   "Graphic Design": "Diseño gráfico",
   "What I do": "Qué hago",
