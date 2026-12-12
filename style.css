@@ -514,3 +514,30 @@ body.dark #index li button::after{background:var(--c);opacity:0}
 #ixPeek s{position:absolute;left:50%;top:-9px;width:74px;height:20px;margin-left:-37px;background:var(--yellow);opacity:.92;transform:rotate(-4deg)}
 @media (hover:none){#ixPeek{display:none}}
 @media (prefers-reduced-motion:reduce){#index li button:hover .ixStar{animation:none}}
+/* the list, calmer: the names are the thing to read; section tags and the rest step back, one accent only */
+#index li{--c:var(--pop)!important}
+#index li.ixH{margin:30px 0 2px;padding-bottom:6px;border-bottom:1px solid var(--line);align-items:baseline}
+#index li.ixH em{font-size:21px;transform:rotate(-2deg);color:var(--pop)}
+#index li.ixH u,body:not(.dark) #index li.ixH u{background:none;color:var(--mute);padding:0;margin:0;transform:none;font-weight:400}
+#index li button b{font-size:20px}
+.ixStar{width:11px;height:11px;stroke-width:9}
+#index li button span,#index li button i{opacity:.75}
+#index li button:hover span,#index li button:hover i{opacity:1}
+/* full black: no colour in the room or the chrome, only in the work */
+body.black{--paper:#000;--ink:#fff;--pop:#fff;--hot:#fff;--yellow:#fff;--blue:#fff;--mute:rgba(255,255,255,.62);--line:rgba(255,255,255,.3)}
+body.black .grain{opacity:.05}
+body.black .modes button.on,body.black .reach .reachMail,body.black .cta,body.black .sheetBar{background:#fff;color:#000}
+html:has(body.black){background:#000}
+body.black .sheet,body.black .panel{background-color:#000}
+body.black .reach .reachMail:hover,body.black .cta:hover{background:#fff;color:#000}
+body.black #index li button::after{display:none}
+body.dark:not(.black) .themeIco .iSun{opacity:0;transform:rotate(-90deg) scale(.4)}
+#theme{position:relative}
+#theme::after{content:"";position:absolute;left:50%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--ink);opacity:0;transform:scale(.4);transition:opacity .3s,transform .5s var(--ease)}
+body.dark:not(.black) #theme::after{opacity:1;transform:none}
+/* one thing to look at first: me. The title block steps down to a label */
+.statement h1{--hw:clamp(28px,min(3.1vw,6.4vh),62px);margin-bottom:clamp(10px,2vh,18px)}
+@media (max-width:760px){.statement h1{--hw:clamp(40px,11vw,60px)}}
+.statement h1 i{color:var(--ink);opacity:.8}
+.statement h1 .star{animation-duration:14s}
+.statement .hFoot{font-size:.85em}

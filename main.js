@@ -235,9 +235,9 @@ const centre = new THREE.Group();
 scene.add(centre);
 const cdMat = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
-  uniforms: { uT: { value: 0 }, uTilt: { value: 0 } },
+  uniforms: { uT: { value: 0 }, uTilt: { value: 0 }, uBk: { value: 0 } },
   vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: `varying vec2 vP; uniform float uT, uTilt;
+  fragmentShader: `varying vec2 vP; uniform float uT, uTilt, uBk;
     void main(){
       float r = length(vP), a = atan(vP.y, vP.x);
       float h = fract(a / 6.2832 * 2. + r * .3 + uT * .04 + uTilt);
@@ -247,6 +247,7 @@ const cdMat = new THREE.ShaderMaterial({
       c *= .95 + .05 * sin(r * 170.);
       c = mix(c, vec3(.95, .95, .93), smoothstep(.72, .66, r) * .75);
       c = mix(c, vec3(.07), smoothstep(.012, .0, abs(r - .7)) * .5);
+      c = mix(c, vec3(.97) * step(.35, fract(r * 9.)) * (.75 + .25 * streak) + vec3(.03), uBk);   // full black: a white record with black grooves
       gl_FragColor = vec4(pow(c, vec3(2.2)), 1.);
     }`,
 });
@@ -265,7 +266,9 @@ const headP = new THREE.Vector3(), headQ = new THREE.Vector3();
 const ME_SCALE = 2.05, ME_H = 1.92, ME_Y = -0.3;   // sized so the cards passing in front clear my head
 const lookU = { value: new URLSearchParams(location.search).get('look') === 'dots' ? 0 : 1 };   // 1 = light and shadow built out of fine grain, 0 = the halftone screens; press G to compare
 addEventListener('keydown', e => { if (e.key === 'g' || e.key === 'G') lookU.value = 1 - lookU.value; });
-const meU = { uLook: lookU, uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.012, 0.085) } };   // face centre x, y, pixel size, front z
+const NOHOVER = matchMedia('(hover: none)').matches;   // phones have no cursor: there the labels stay on
+const bkU = { value: 0 };   // 1 = full black: no colour in the room, only in the work
+const meU = { uBk: bkU, uLook: lookU, uMap: { value: null }, uTh: { value: 0 }, uT: { value: 0 }, uFace: { value: new THREE.Vector4(-0.01, 0.82, 0.012, 0.085) } };   // face centre x, y, pixel size, front z
 const meMat = new THREE.ShaderMaterial({
   uniforms: meU, fog: false,
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
@@ -273,7 +276,7 @@ const meMat = new THREE.ShaderMaterial({
     void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vP = position; vNo = normal;
       float k = smoothstep(.6, .7, position.y); vec3 p = position; p.xz *= 1. + k * 0.; p.y += max(p.y - .64, 0.) * 0. * k;   // big head, on purpose
       vec4 mv = modelViewMatrix * vec4(p, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook, uBk; uniform vec4 uFace; varying vec2 vUv; varying vec3 vN, vV, vP, vNo;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float screen(vec2 fc, float a, float cell){ float s = sin(a), c = cos(a); return length(fract(mat2(c, -s, s, c) * fc / cell) - .5); }
@@ -294,7 +297,7 @@ const meMat = new THREE.ShaderMaterial({
       col = mix(col, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), k2 * .86);
       col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16;                // grain, 12 fps like the room
       float rim = pow(1. - max(dot(n, vV), 0.), 2.6);
-      col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * rim;
+      col += mix(vec3(1., .9, 0.) * .5, mix(vec3(.35, .55, 1.), vec3(.0), uBk) * 1.7, uTh) * rim;
       // the grain look: no screens, no posterising. Each pixel flips a coin weighted by the light, so shadow and highlight are built out of noise and the volume reads
       vec2 gp = floor(gl_FragCoord.xy / 1.5) + mod(floor(uT * 6.), 61.) * vec2(17., 5.);
       float gA = gh(gp), gB = gh(gp + 191.7);
@@ -304,7 +307,7 @@ const meMat = new THREE.ShaderMaterial({
       float gcov = max(smoothstep(0., .34, gsh * gsh * 1.05 - gA) * .8, step(gF, gsh * gsh * .2) * .9);      // sprayed, not stamped: the mist fades in instead of flipping pixel by pixel
       gcol = mix(gcol, mix(vec3(.05, .16, .78), vec3(.02, .02, .1), uTh), gcov);
       gcol = mix(gcol, vec3(1., .98, .93), smoothstep(0., .3, ghi * .34 - gB) * .55);
-      gcol += mix(vec3(1., .9, 0.) * .2, vec3(.35, .55, 1.) * .9, uTh) * rim * step(gA, rim * 1.4);
+      gcol += mix(vec3(1., .9, 0.) * .2, mix(vec3(.35, .55, 1.), vec3(.0), uBk) * .9, uTh) * rim * step(gA, rim * 1.4);
       col = mix(col, gcol, uLook);
       // the face is a mosaic on purpose: flat square pixels that keep reshuffling and crumble at the edge
       vec2 fp = vec2(atan(vP.x - uFace.x, vP.z - uFace.w) * .105, vP.y);            // unrolled around the head, so the pixels stay square from any side
@@ -315,6 +318,7 @@ const meMat = new THREE.ShaderMaterial({
       float fm = step(fe, .96 + fedge * .34) * step(uFace.w, vP.z) * step(.6, vP.y);          // whole face covered, only the rim crumbles
       vec3 px = vec3(fh < .22 ? .86 : fh < .44 ? .66 : fh < .64 ? .42 : fh < .82 ? .2 : .06);   // black and white
       col = mix(col, px, fm * 0.);                                                          // off: the mosaic now floats in front of the face instead
+      col = mix(col, vec3(smoothstep(.2, .62, dot(col, vec3(.299, .587, .114)))), uBk);   // full black: photocopied, only black and white
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
@@ -474,7 +478,7 @@ const meGhosts = [], yAxis = new THREE.Vector3(0, 1, 0);
 const meLine = new THREE.ShaderMaterial({
   uniforms: meU, fog: false, side: THREE.BackSide,
   vertexShader: 'uniform float uT; void main(){ vec3 p = position; float w = .011 + .006 * sin(p.y * 21. + p.x * 13. + floor(uT * 5.) * 2.1) + .003 * sin(p.y * 67. + p.z * 31.); gl_Position = projectionMatrix * modelViewMatrix * vec4(p + normal * w, 1.); }',   // drawn with a marker: the line swells, thins and is redrawn a few times a second
-  fragmentShader: 'uniform float uTh; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), vec3(.2, .34, 1.), uTh), vec3(2.2)), 1.); }',   // ink on paper; in the dark the line is the room's blue, not chalk
+  fragmentShader: 'uniform float uTh, uBk; void main(){ gl_FragColor = vec4(pow(mix(vec3(.07, .07, .09), mix(vec3(.2, .34, 1.), vec3(1.), uBk), uTh), vec3(2.2)), 1.); }',   // ink on paper; in the dark the line is the room's blue, not chalk
 });
 if (location.protocol !== 'file:') fetch('img/me.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
   const dv = new DataView(buf), nv = dv.getUint32(0, true), ni = dv.getUint32(4, true);
@@ -757,9 +761,9 @@ for (const c of cards) {
 /* ---------- backdrop: slow clouds of colour noise behind the grid ---------- */
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-  uniforms: { uT: { value: 0 }, uTh: { value: 0 }, uMouse: { value: new THREE.Vector2() } },
+  uniforms: { uT: { value: 0 }, uTh: { value: 0 }, uBk: { value: 0 }, uMouse: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `varying vec3 vD; uniform float uT, uTh; uniform vec2 uMouse;
+  fragmentShader: `varying vec3 vD; uniform float uT, uTh, uBk; uniform vec2 uMouse;
     float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
     float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y),
@@ -773,22 +777,23 @@ const skyMat = new THREE.ShaderMaterial({
       vec3 lA = vec3(.04, .49, .49), lB = vec3(1., .9, 0.), lC = vec3(.05, .18, .84);
       vec3 dA = vec3(.1, .2, 1.), dB = vec3(.75, .1, .95), dC = vec3(0., .85, .75);
       float k1 = smoothstep(.42, .78, n), k2 = smoothstep(.5, .85, m), k3 = smoothstep(.55, .9, w.x);
-      vec3 light = paper; light = mix(light, lA, k1 * .16); light = mix(light, lB, k2 * .22); light = mix(light, lC, k3 * .1);
-      vec3 night = dark + dA * k1 * .38 + dB * k2 * .26 + dC * k3 * .16;
+      vec3 light = paper; light = mix(light, lA, k1 * .08); light = mix(light, lB, k2 * .1); light = mix(light, lC, k3 * .05);
+      vec3 night = dark + dA * k1 * .2 + dB * k2 * .13 + dC * k3 * .08;
+      night = mix(night, vec3(0.), uBk);                                   // full black: the clouds are barely-there smoke
       vec3 col = mix(light, night, uTh);
       float g = h3(vec3(gl_FragCoord.xy, floor(uT * 14.))) - .5;                                   // film grain
       float fib = n3(vec3(gl_FragCoord.xy * vec2(.9, .12), 3.)) - .5;                              // paper fibre
       float spk = step(.988, h3(vec3(floor(gl_FragCoord.xy / 2.), 5.)));                           // speckles
-      col += g * mix(.11, .075, uTh) + fib * mix(.05, .025, uTh);
-      col = mix(col, mix(col * .72, col + .16, uTh), spk);
+      col += (g * mix(.11, .075, uTh) + fib * mix(.05, .025, uTh)) * (1. - uBk * .7);
+      col = mix(col, mix(col * .72, col + .16 + uBk * .5, uTh), spk);
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(45, 32, 20), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
 /* ---------- state ---------- */
-const S = { mode: 'orbit', filter: 'featured', sel: -1, hover: -1, scroll: 0, vel: 0, mx: 0, my: 0, px: 0, py: 0, intro: reduce ? 1 : 0, started: false, shift: 0, shiftT: 0, blur: 18, hu: 0.5, hv: 0.5, theme: 0, th: 0, spinT: 0, spin: 0, boost: 0 };
-const cPaper = new THREE.Color(PAPER), cDark = new THREE.Color(0x08080e), cBg = new THREE.Color(PAPER), cInk = new THREE.Color(INK), cNeon = new THREE.Color(0x5b6dff);
+const S = { mode: 'orbit', filter: 'featured', sel: -1, hover: -1, scroll: 0, vel: 0, mx: 0, my: 0, px: 0, py: 0, intro: reduce ? 1 : 0, started: false, shift: 0, shiftT: 0, blur: 18, hu: 0.5, hv: 0.5, theme: 0, th: 0, black: 0, bk: 0, spinT: 0, spin: 0, boost: 0 };
+const cPaper = new THREE.Color(PAPER), cDark = new THREE.Color(0x08080e), cBg = new THREE.Color(PAPER), cInk = new THREE.Color(INK), cNeon = new THREE.Color(0x5b6dff), cBlack = new THREE.Color(0x000000), cGrey = new THREE.Color(0xffffff), cGold = new THREE.Color(0xffbf1f), cEm = new THREE.Color(0xff8a00);
 const match = p => S.filter === 'all' || (S.filter === 'featured' ? !!p.featured : p.group === S.filter);
 /* the pieces that pass the filter close ranks, so a short selection still fills the room */
 let LN = N;
@@ -983,6 +988,8 @@ function frame() {
     const farK = S.mode === 'wall' || hv || S.sel === c.i ? 0 : THREE.MathUtils.smoothstep(dc, camZ - 0.5, camZ + 3.6); c.uFar.value += (farK - c.uFar.value) * (1 - Math.exp(-5 * dt));
     c.back.material.opacity *= 1 - c.uFar.value;
     c.lab.material.opacity *= 1 - 0.7 * c.uFar.value; c.num.material.opacity *= 1 - 0.4 * c.uFar.value;
+    c.tgo = (c.tgo || 0) + ((hv || S.sel === c.i || S.mode === 'wall' || NOHOVER ? 1 : 0) - (c.tgo || 0)) * 0.16;   // at rest a project is only its cover: the tag, the number and the tape come out for the one under the cursor
+    c.lab.material.opacity *= c.tgo; c.num.material.opacity *= c.tgo; c.lab.visible = c.num.visible = c.tgo > 0.01;
     const ts = (1 - e * 0.3) * c.tv * (1 + (THREE.MathUtils.clamp(dc / camZ, 0.5, 1.6) - 1) * 0.6 * (1 - e)) * (1 - 0.3 * c.hz);   // near ones hold back, far ones stay readable
     c.cv.visible = e > 0.01; c.cv.scale.setScalar(Math.max(e, 0.001)); c.cv.rotation.z = (1 - e) * -0.4;
     c.tg.scale.set(Math.max(c.tw * ts, 0.001), Math.max(c.th * ts, 0.001), Math.max(ts, 0.001));
@@ -991,7 +998,7 @@ function frame() {
     const yw = THREE.MathUtils.clamp(-nx * 0.62 + S.px * 0.3 + Math.sin(t * 0.5 + c.seed) * 0.12, -0.85, 0.85) * (1 - e), pt = THREE.MathUtils.clamp(ny * 0.3 - S.py * 0.22, -0.45, 0.45) * (1 - e);
     tQ2.setFromEuler(tE.set(pt, yw, e * 0.06 + (1 - e) * Math.sin(t * 0.7 + c.seed) * 0.08 + (hv && !reduce ? (Math.floor(t * 9) % 2 ? 0.035 : -0.035) : 0)));
     c.tg.quaternion.copy(tQ).slerp(tQid, e).multiply(tQ2);
-    c.ttl.material.opacity = c.side.opacity = c.op * (1 - 0.86 * c.hz); c.side.depthWrite = c.side.opacity > 0.6;
+    c.ttl.material.opacity = c.side.opacity = c.op * (1 - 0.86 * c.hz) * c.tgo; c.ttl.visible = c.tgo > 0.01; c.side.depthWrite = c.side.opacity > 0.6;
     c.ttl.material.color.copy(c.colA); c.side.color.copy(c.ttl.material.color).multiplyScalar(0.42);
     c.uSh.value.setRGB(1, 1, 1);
     c.g.renderOrder = S.sel === c.i ? 5 : 0;
@@ -1015,15 +1022,16 @@ function frame() {
     st.off.multiplyScalar(Math.pow(0.25, dt)); st.spin *= Math.pow(0.2, dt);
     st.m.position.copy(tp).add(st.off);
     st.m.rotation.y += (st.sp * 0.6 + st.spin) * dt; st.m.rotation.x = Math.sin(t * 0.4 + st.seed) * 0.5; st.m.rotation.z += st.spin * 0.4 * dt;
-    st.m.scale.setScalar(st.s * ease(THREE.MathUtils.clamp(S.intro * 1.6 - 0.4, 0, 1)) + 0.0001);
+    st.m.scale.setScalar(st.s * 0.7 * ease(THREE.MathUtils.clamp(S.intro * 1.6 - 0.4, 0, 1)) + 0.0001);
   }
 
   // theme: light ↔ dark
   S.th += (S.theme - S.th) * (1 - Math.exp(-4 * dt));
-  cBg.copy(cPaper).lerp(cDark, S.th);
+  S.bk += (S.black - S.bk) * (1 - Math.exp(-4 * dt)); bkU.value = S.bk; skyMat.uniforms.uBk.value = S.bk;
+  cBg.copy(cPaper).lerp(cDark, S.th).lerp(cBlack, S.bk);
   renderer.setClearColor(cBg); scene.fog.color.copy(cBg);
-  roomMat.color.copy(cInk).lerp(cNeon, S.th); roomMat.opacity = 0.16 + S.th * 0.5;
-  starMat.emissiveIntensity = S.th * 0.7;
+  roomMat.color.copy(cInk).lerp(cNeon, S.th).lerp(cGrey, S.bk); roomMat.opacity = (0.09 + S.th * 0.26) * (1 - 0.7 * S.bk);
+  starMat.emissiveIntensity = S.th * 0.3 * (1 - S.bk); starMat.color.copy(cGold).lerp(cGrey, S.bk); cdMat.uniforms.uBk.value = S.bk;   // the stars glow less: they were pulling the eye off the work
 
   S.blur += (((openPanel ? 5 : S.sel >= 0 ? 9 : 0) + (1 - e) * 18) - S.blur) * (1 - Math.exp(-5 * dt));
   skyMat.uniforms.uT.value = t; skyMat.uniforms.uTh.value = S.th; skyMat.uniforms.uMouse.value.set(S.px, -S.py);
@@ -1092,9 +1100,9 @@ addEventListener('resize', resize); resize();
 /* ---------- things left on my turntable: The Office and The Simpsons, printed with the same screens and ink line as me ---------- */
 const propU = { uTh: { value: 0 }, uT: { value: 0 } };
 const propMat = () => new THREE.ShaderMaterial({
-  fog: false, uniforms: { uMap: { value: null }, uTh: propU.uTh, uT: propU.uT, uLook: lookU },
+  fog: false, uniforms: { uMap: { value: null }, uTh: propU.uTh, uT: propU.uT, uLook: lookU, uBk: bkU },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D uMap; uniform float uTh, uT, uLook, uBk; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float soft(vec2 p, float r){ float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .7854; s += texture2D(uMap, p + vec2(cos(an), sin(an)) * r).a + texture2D(uMap, p + vec2(cos(an + .39), sin(an + .39)) * r * .5).a; } return s / 16.; }
@@ -1107,7 +1115,7 @@ const propMat = () => new THREE.ShaderMaterial({
       }
       float thin = 0.; for (int i = 0; i < 12; i++) thin = max(thin, texture2D(uMap, vUv + vec2(cos(float(i) * .5236), sin(float(i) * .5236)) * .011).a);
       if (max(a, mix(ring, thin, uLook)) < .5) discard;
-      vec3 col = mix(vec3(.07, .07, .09), vec3(.2, .34, 1.), uTh);       // outline: ink on paper, the room's blue in the dark (a hairline in the grain look)
+      vec3 col = mix(vec3(.07, .07, .09), mix(vec3(.2, .34, 1.), vec3(1.), uBk), uTh);       // outline: ink on paper, the room's blue in the dark (a hairline in the grain look)
       if (a >= .5) {
         vec3 c = s.rgb; c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.4); c = floor(c * 4. + .5) / 4.;
         float d = clamp(1. - vUv.x * .6 + (vUv.y - .5) * .5, 0., 1.);     // lit from the top left
@@ -1118,7 +1126,7 @@ const propMat = () => new THREE.ShaderMaterial({
         float sh = smoothstep(.62, .3, d);
         float k2 = (1. - smoothstep(sh * .72 - .07, sh * .72 + .07, screen(gl_FragCoord.xy + 2.5, .785, 6.))) * step(.03, sh);
         col = mix(col, mix(vec3(.05, .18, .84), vec3(.03, .02, .16), uTh), k2 * .86);
-        col += mix(vec3(1., .9, 0.) * .5, vec3(.35, .55, 1.) * 1.7, uTh) * (1. - inn) * .45;   // the same rim light
+        col += mix(vec3(1., .9, 0.) * .5, mix(vec3(.35, .55, 1.), vec3(.0), uBk) * 1.7, uTh) * (1. - inn) * .45;   // the same rim light
         // the grain look: the flat drawing is given a body. Its silhouette is read as a soft relief (thick in the middle, falling away at the rim), lit from the top left, and the light is laid down as noise
         vec2 l = normalize(vec2(-.62, .78));
         float bev = soft(vUv + l * .075, .06) - soft(vUv - l * .075, .06);                     // towards the light the edge is near: this side catches it
@@ -1132,6 +1140,7 @@ const propMat = () => new THREE.ShaderMaterial({
         col = mix(col, gcol, uLook);
       }
       col += (hash(gl_FragCoord.xy + floor(uT * 12.) * 17.) - .5) * .16 * (1. - uLook * .6);
+      col = mix(col, vec3(smoothstep(.2, .62, dot(col, vec3(.299, .587, .114)))), uBk);   // full black: photocopied, only black and white
       gl_FragColor = vec4(pow(max(col, 0.), vec3(2.2)), 1.);
     }`,
 });
@@ -1481,14 +1490,16 @@ $$('[data-mode]').forEach(b => b.addEventListener('click', () => {
 
 /* ---------- theme ---------- */
 const themeBtn = $('#theme');
-function setTheme(dark, save) {
-  S.theme = dark ? 1 : 0;
-  document.body.classList.toggle('dark', dark);
-  themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); themeBtn.setAttribute('aria-pressed', String(dark));
-  if (save) try { localStorage.setItem('nano.theme', dark ? 'dark' : 'light'); } catch (_) {}
+function setTheme(mode, save) {                          // light -> dark -> black (everything black, the way I dress) -> light
+  if (mode === true) mode = 'dark'; if (!mode) mode = 'light';
+  const dark = mode !== 'light', black = mode === 'black';
+  S.theme = dark ? 1 : 0; S.black = black ? 1 : 0; S.themeName = mode;
+  document.body.classList.toggle('dark', dark); document.body.classList.toggle('black', black);
+  themeBtn.setAttribute('aria-label', mode === 'light' ? 'Switch to dark mode' : mode === 'dark' ? 'Switch to full black mode' : 'Switch to light mode'); themeBtn.setAttribute('aria-pressed', String(dark));
+  if (save) try { localStorage.setItem('nano.theme', mode); } catch (_) {}
 }
-themeBtn.addEventListener('click', () => setTheme(!S.theme, true));
-try { if (localStorage.getItem('nano.theme') === 'dark') { setTheme(true); S.th = 1; } } catch (_) {}
+themeBtn.addEventListener('click', () => setTheme({ light: 'dark', dark: 'black', black: 'light' }[S.themeName || 'light'], true));
+try { const tm = localStorage.getItem('nano.theme'); if (tm === 'dark' || tm === 'black') { setTheme(tm); S.th = 1; S.bk = S.black; } } catch (_) {}
 
 /* ---------- clock / clients ---------- */
 const clk = $('#clock');
